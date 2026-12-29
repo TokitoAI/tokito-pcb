@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+Fresh Rust projects now resolve a shared IFC parser for STEP imports. Both
+the existing locked parser and the current parser support the same Tokito
+input, instance, nesting and string limits.
+
 ## 0.1.0
 
 First public Rust release of `tokito-pcb` and `tokito-pcb-io`.

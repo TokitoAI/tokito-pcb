@@ -61,12 +61,13 @@ impl StepBudgets {
         }
     }
     fn parse_limits(self) -> StepLimits {
-        StepLimits {
-            max_input_len: self.max_input_len,
-            max_instances: self.instances,
-            max_depth: MAX_STEP_DEPTH,
-            max_string_len: 1024 * 1024,
-        }
+        // Newer IFC readers expose a non-exhaustive limits type.
+        let mut limits = StepLimits::default();
+        limits.max_input_len = self.max_input_len;
+        limits.max_instances = self.instances;
+        limits.max_depth = MAX_STEP_DEPTH;
+        limits.max_string_len = 1024 * 1024;
+        limits
     }
 }
 

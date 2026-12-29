@@ -1101,9 +1101,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "oxideav-ifc"
-version = "0.0.3"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9a5745e03e1745cb0ebe646986be3fe4c51f0a2e83334da18af46c731038a56"
+checksum = "2bf79611318c11c281552ec3395170ecff3f5d538fbc7ed46ae3600200b33729"
 
 [[package]]
 name = "oxideav-step"
@@ -1409,7 +1409,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokito-pcb"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "earcut",
  "gix",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "tokito-pcb-io"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "earcut",
  "oxideav-ifc",
