@@ -1,7 +1,10 @@
 //! Bounded, explicit offline model asset lookup. Resolution captures bytes and
 //! their hash; it does not parse geometry or certify a model's engineering use.
-//! Standard filesystem checks reduce accidental escapes and mutation, but are
-//! not an adversarial race-proof filesystem sandbox.
+//! Use roots whose directories and contents are controlled by the caller.
+//! File identity and path checks bracket reads, but cannot freeze a directory
+//! tree or prevent concurrent in-place modification. Isolate untrusted writers
+//! before resolving models. On non-Unix platforms identity checks rely on size
+//! and timestamps.
 use crate::document::{ModelReference, SourceLocator};
 use crate::model_mesh::ModelUnits;
 use crate::{EngineError, PhysicalBoardDocument, embedded, sha256_hex};
@@ -487,15 +490,7 @@ impl ModelResolver {
         if !self.roots.iter().any(|root| within_root(&canonical, root)) {
             return Err(ModelResolutionStatus::OutsideApprovedRoots);
         }
-        let path_metadata = fs::metadata(&canonical).map_err(|error| io_error(error).0)?;
-        if !path_metadata.is_file() {
-            return Err(ModelResolutionStatus::InvalidPath);
-        }
-        let mut file = File::open(&canonical).map_err(|error| io_error(error).0)?;
-        let before = file.metadata().map_err(|error| io_error(error).0)?;
-        if !before.is_file() {
-            return Err(ModelResolutionStatus::InvalidPath);
-        }
+        let (mut file, before) = open_asset(&canonical).map_err(|error| error.0)?;
         if before.len() > self.max_file_bytes {
             return Err(ModelResolutionStatus::TooLarge);
         }
@@ -517,16 +512,7 @@ impl ModelResolver {
         if bytes.len() > remaining_batch_bytes {
             return Err(ModelResolutionStatus::BatchBudgetExceeded);
         }
-        let after = file.metadata().map_err(|error| io_error(error).0)?;
-        check_chain(&canonical).map_err(|error| error.0)?;
-        let current = fs::metadata(&canonical).map_err(|error| io_error(error).0)?;
-        if !same_metadata(&before, &after)
-            || !same_metadata(&after, &current)
-            || after.len() != bytes.len() as u64
-            || canonical_local(&canonical).map_err(|error| io_error(error).0)? != canonical
-        {
-            return Err(ModelResolutionStatus::ChangedDuringRead);
-        }
+        verify_capture(&canonical, &file, &before, bytes.len()).map_err(|error| error.0)?;
         let sha256 = sha256_hex(&bytes);
         Ok(ResolvedModelDependency { bytes, sha256 })
     }
@@ -687,21 +673,7 @@ impl ModelResolver {
         capture_limit: u64,
         capture_limit_status: ModelResolutionStatus,
     ) -> Result<ResolvedModelAsset, LookupError> {
-        let path_metadata = fs::metadata(&canonical).map_err(io_error)?;
-        if !path_metadata.is_file() {
-            return Err((
-                ModelResolutionStatus::InvalidPath,
-                "Model asset is not a regular file",
-            ));
-        }
-        let mut file = File::open(&canonical).map_err(io_error)?;
-        let before = file.metadata().map_err(io_error)?;
-        if !before.is_file() {
-            return Err((
-                ModelResolutionStatus::InvalidPath,
-                "Model asset is not a regular file",
-            ));
-        }
+        let (mut file, before) = open_asset(&canonical)?;
         if before.len() > self.max_file_bytes {
             return Err((
                 ModelResolutionStatus::TooLarge,
@@ -725,19 +697,7 @@ impl ModelResolver {
         if bytes.len() as u64 > capture_limit {
             return Err((capture_limit_status, capture_limit_diagnostic));
         }
-        let after = file.metadata().map_err(io_error)?;
-        check_chain(&canonical)?;
-        let current = fs::metadata(&canonical).map_err(io_error)?;
-        if !same_metadata(&before, &after)
-            || !same_metadata(&after, &current)
-            || after.len() != bytes.len() as u64
-            || canonical_local(&canonical).map_err(io_error)? != canonical
-        {
-            return Err((
-                ModelResolutionStatus::ChangedDuringRead,
-                "Model asset changed during bounded capture",
-            ));
-        }
+        verify_capture(&canonical, &file, &before, bytes.len())?;
         let sha256 = sha256_hex(&bytes);
         Ok(ResolvedModelAsset {
             format,
@@ -889,6 +849,72 @@ fn is_reparse(metadata: &Metadata) -> bool {
 fn is_reparse(_: &Metadata) -> bool {
     false
 }
+const CHANGED: LookupError = (
+    ModelResolutionStatus::ChangedDuringRead,
+    "Model asset changed during bounded capture",
+);
+
+fn open_asset(path: &Path) -> Result<(File, Metadata), LookupError> {
+    let expected = fs::symlink_metadata(path).map_err(io_error)?;
+    if !expected.is_file() || is_reparse(&expected) {
+        return Err((
+            ModelResolutionStatus::InvalidPath,
+            "Model asset is not a regular file",
+        ));
+    }
+
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A FIFO substituted after the regular-file check must not block open.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path).map_err(io_error)?;
+    let before = verify_identity(path, &file, &expected)?;
+    Ok((file, before))
+}
+
+// Check the handle before reading any bytes, then check that same handle
+// again after reading. On Unix the device and inode bind the comparisons
+// to the specific file, even if the replacement has the same length.
+fn verify_identity(path: &Path, file: &File, expected: &Metadata) -> Result<Metadata, LookupError> {
+    let actual = file.metadata().map_err(io_error)?;
+    if !actual.is_file() || is_reparse(&actual) || !same_metadata(expected, &actual) {
+        return Err(CHANGED);
+    }
+    check_chain(path)?;
+    let current = fs::symlink_metadata(path).map_err(io_error)?;
+    if !current.is_file()
+        || is_reparse(&current)
+        || !same_metadata(&actual, &current)
+        || canonical_local(path).map_err(io_error)? != path
+    {
+        return Err(CHANGED);
+    }
+    Ok(actual)
+}
+
+fn verify_capture(
+    path: &Path,
+    file: &File,
+    before: &Metadata,
+    length: usize,
+) -> Result<(), LookupError> {
+    let after = verify_identity(path, file, before)?;
+    if after.len() != length as u64 {
+        return Err(CHANGED);
+    }
+    Ok(())
+}
+
 fn same_metadata(a: &Metadata, b: &Metadata) -> bool {
     let common = a.len() == b.len()
         && a.modified().ok() == b.modified().ok()
@@ -1084,6 +1110,33 @@ pub(crate) mod tests {
         let result = resolver.resolve_board_model(&board, &board.engineering().models[0]);
         assert_eq!(result.status, ModelResolutionStatus::InvalidPath);
         assert!(result.asset.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn capture_requires_the_same_handle_and_path_before_and_after_reading() {
+        let (root, _) = native_fixture(b"abc");
+        let path = root.join("asset.wrl");
+        let other = root.join("other.wrl");
+        fs::write(&path, b"abc").unwrap();
+        fs::write(&other, b"xyz").unwrap();
+        let (file, before) = open_asset(&path).unwrap();
+        let replacement = File::open(&other).unwrap();
+        assert_eq!(
+            verify_identity(&path, &replacement, &before).unwrap_err(),
+            CHANGED
+        );
+        verify_capture(&path, &file, &before, 3).unwrap();
+        assert_eq!(
+            verify_capture(&path, &file, &before, 2).unwrap_err(),
+            CHANGED
+        );
+        fs::rename(&other, &path).unwrap();
+        assert_eq!(
+            verify_capture(&path, &file, &before, 3).unwrap_err(),
+            CHANGED
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

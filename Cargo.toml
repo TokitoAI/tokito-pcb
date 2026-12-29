@@ -1,6 +1,6 @@
 [package]
 name = "tokito-pcb"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Tokito PCB engine for parsing boards, inspecting geometry and exporting placements, SVG and 3D GLB assemblies"
@@ -31,11 +31,14 @@ required-features = ["cli"]
 path = "src/main.rs"
 
 [dependencies]
-tokito-pcb-io = { path = "crates/pcb-io", version = "0.1.1" }
+tokito-pcb-io = { path = "crates/pcb-io", version = "0.1.2" }
 gix = { optional = true, version = "=0.91.0", default-features = false, features = ["sha1"] }
 earcut = "=0.4.11"
 gltf = { version = "=1.4.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 ruzstd = "=0.9.1"
 sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

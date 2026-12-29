@@ -941,7 +941,7 @@ fn print_command_help(path: &[String], style: cli_presentation::Style) -> Result
             "USAGE: tokito-cli [pcb] export <COMMAND>\nCOMMANDS:\n  svg          Partial physical-scale drawing of supported source geometry\n  glb          Board shell or bounded local VRML component assembly\n  pos          Manufacturing-position CSV/ASCII subset\n  placements   Raw source-coordinate component inventory CSV\nEXAMPLE: tokito-cli pcb export glb --help"
         ),
         ["export", "placements"] => println!(
-            "USAGE: tokito-cli export placements <BOARD.kicad_pcb> --output <FILE.csv>\nWrites source-frame component placement and identity rows."
+            "USAGE: tokito-cli export placements <BOARD.kicad_pcb> --output <FILE.csv> [--spreadsheet]\nWrites source-frame component placement and identity rows."
         ),
         ["export", "pos"] => println!(
             "USAGE: tokito-cli pcb export pos <BOARD|PACKAGE> --format csv|ascii --output <FILE.csv|FILE.pos> [--side front|back|both] [--units in|mm] [--use-drill-file-origin] [--bottom-negate-x] [--smd-only] [--exclude-fp-th] [--exclude-dnp]\nWrites manufacturing-position CSV or ASCII with absolute board origin by default. --use-drill-file-origin subtracts setup/aux_axis_origin from X and uses originY - sourceY for POS Y; absent auxiliary origin falls back to (0, 0). Bottom X negation follows origin translation. CSV is compared with pinned KiCad 10.0.5 and 10.0.7 cases; ASCII is compared with pinned KiCad 10.0.5 cases. Gerber and variants remain unsupported. Output is never overwritten."
@@ -1038,7 +1038,7 @@ fn print_pcb_help(style: cli_presentation::Style) {
          \ttokito-cli pcb inspect <BOARD|PACKAGE> [--json]\n\
          \ttokito-cli pcb validate outline <BOARD|PACKAGE> [--json]\n\
          \ttokito-cli pcb resolve models <BOARD|PACKAGE> --project-root <DIR> ...\n\
-         \ttokito-cli pcb export placements <BOARD> --output <FILE.csv>\n\
+         \ttokito-cli pcb export placements <BOARD> --output <FILE.csv> [--spreadsheet]\n\
         \ttokito-cli pcb export pos <BOARD|PACKAGE> --format csv|ascii --output <FILE.csv|FILE.pos> [--side front|back|both] [--units in|mm] ...\n\
          \ttokito-cli pcb bom reconcile <BOARD|PACKAGE> --bom <FILE> --format nxp-json|esp32-csv [--json]\n\
          \ttokito-cli pcb export svg <BOARD|PACKAGE> --output <FILE.svg> [--side top|bottom] [--hide-DNP-footprints-on-fab-layers]\n\
@@ -1982,13 +1982,18 @@ pub(super) fn run(args: &[String]) -> Result<(), CliError> {
         return Ok(());
     }
     if args[0] == "export" && args.get(1).is_some_and(|value| value == "placements") {
-        if args.len() != 5 || args[3] != "--output" {
+        let spreadsheet = args.len() == 6 && args[5] == "--spreadsheet";
+        if (!spreadsheet && args.len() != 5) || args[3] != "--output" {
             return Err(CliError::new(
-                "usage: tokito-cli export placements <BOARD.kicad_pcb> --output <FILE.csv>",
+                "usage: tokito-cli export placements <BOARD.kicad_pcb> --output <FILE.csv> [--spreadsheet]",
             ));
         }
         let board = load_board_input(Path::new(&args[2]))?;
-        let csv = board.placements_csv()?;
+        let csv = if spreadsheet {
+            board.placements_csv_for_spreadsheet()?
+        } else {
+            board.placements_csv()?
+        };
         let output_path = Path::new(&args[4]);
         write_new_file(output_path, csv.as_bytes())?;
         println!(
