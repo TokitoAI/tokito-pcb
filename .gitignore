@@ -1,0 +1,6 @@
+/target/
+*.kicad_prl
+*.lck
+~*
+*~
+/blink.glb

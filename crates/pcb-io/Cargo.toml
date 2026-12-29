@@ -1,0 +1,21 @@
+[package]
+name = "tokito-pcb-io"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Rust library for KiCad PCB parsing, board outlines, footprint geometry and VRML and STEP mesh decoding"
+license = "MIT"
+repository = "https://github.com/TokitoAI/tokito-pcb"
+documentation = "https://docs.rs/tokito-pcb-io"
+readme = "README.md"
+keywords = ["pcb", "kicad", "eda", "glb", "electronics"]
+categories = ["science", "visualization"]
+include = ["/src/**", "/tests/fixtures/**", "/Cargo.toml", "/README.md", "/LICENSE"]
+
+[dependencies]
+earcut = "=0.4.11"
+oxideav-ifc = { version = "=0.0.3", default-features = false }
+oxideav-step = { version = "=0.0.1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
