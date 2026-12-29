@@ -1,0 +1,9 @@
+Ref,Val,Package,PosX,PosY,Rot,Side
+"D1","red","red",26.000000,-4.250000,0.000000,top
+"D2","amber","amber",26.000000,-8.500000,0.000000,top
+"D3","green","green",26.000000,-12.750000,0.000000,top
+"J1","connector","connector",3.000000,-8.500000,0.000000,top
+"R1","resistor","resistor",20.000000,-4.250000,0.000000,top
+"R2","resistor","resistor",20.000000,-8.500000,0.000000,top
+"R3","resistor","resistor",20.000000,-12.750000,0.000000,top
+"U1","timer","timer",11.000000,-8.500000,0.000000,top

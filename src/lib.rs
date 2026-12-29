@@ -59,16 +59,7 @@ use tokito_pcb_io::MAX_INPUT_BYTES;
 const MIN_REVIEWED_BOARD_FORMAT_VERSION: u64 = 20211014;
 const MAX_REVIEWED_BOARD_FORMAT_VERSION: u64 = 20260206;
 
-const SHA256_ROUND_CONSTANTS: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
+use sha2::{Digest, Sha256};
 
 type CliError = EngineError;
 
@@ -340,8 +331,15 @@ impl PhysicalBoardDocument {
     pub fn inspection_json(&self) -> String {
         inspect_json(self)
     }
+    /// Unmodified placement fields for manufacturing and package verification.
     pub fn placements_csv(&self) -> Result<String, EngineError> {
         placements_csv(self)
+    }
+
+    /// For spreadsheet inspection only. Prefix formula-like text with an apostrophe.
+    /// This changes identifiers and must not be used for manufacturing.
+    pub fn placements_csv_for_spreadsheet(&self) -> Result<String, EngineError> {
+        format_placements(self, spreadsheet_field)
     }
     pub fn svg(&self, side: SvgSide, layers: Option<&[String]>) -> Result<SvgOutput, EngineError> {
         self.svg_with_options(side, layers, SvgExportOptions::default())
@@ -362,7 +360,15 @@ impl PhysicalBoardDocument {
             )));
         }
         let dnp_component_ids = if options.hide_dnp_footprints_on_fab_layers {
-            let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+            let mut components = std::collections::HashMap::new();
+            for component in &self.engineering.components {
+                if component.source.kind == "footprint"
+                    && let Some(uuid) = component.source.source_uuid.as_deref()
+                {
+                    components.entry(uuid).or_insert(component);
+                }
+            }
+            let mut counts = std::collections::HashMap::<&str, usize>::new();
             for footprint in &self.footprints {
                 if !footprint.uuid.is_empty() {
                     *counts.entry(&footprint.uuid).or_default() += 1;
@@ -375,15 +381,7 @@ impl PhysicalBoardDocument {
                         "cannot hide DNP Fab graphics because a DNP footprint has no source UUID",
                     ));
                 }
-                let source_component = self
-                    .engineering
-                    .components
-                    .iter()
-                    .find(|component| {
-                        component.source.kind == "footprint"
-                            && component.source.source_uuid.as_deref()
-                                == Some(footprint.uuid.as_str())
-                    })
+                let source_component = components.get(footprint.uuid.as_str())
                     .and_then(|component| {
                         source_at_path(
                             &self.source_document,
@@ -639,12 +637,7 @@ pub fn run_cli(args: &[String]) -> Result<(), EngineError> {
 }
 
 fn parse_document(input: &[u8]) -> Result<Sexp, CliError> {
-    tokito_pcb_io::parse_document(input).map_err(|error| CliError::new(error.to_string()))
-}
-
-fn parse_document_with_lexical_evidence(input: &[u8]) -> Result<(Sexp, bool), CliError> {
-    tokito_pcb_io::parse_document_with_lexical_evidence(input)
-        .map_err(|error| CliError::new(error.to_string()))
+    tokito_pcb_io::parse_document(input).map_err(Into::into)
 }
 
 fn parse_number(value: Option<&str>) -> Option<f64> {
@@ -988,7 +981,7 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
     if json {
         native::parse(path, &bytes, true)
     } else {
-        parse_board_source(path, &bytes, true)
+        parse_board_source(path, &bytes, true, io::ParseLimits::default())
     }
 }
 
@@ -1007,17 +1000,32 @@ pub fn parse_board(bytes: &[u8]) -> Result<PhysicalBoardDocument, EngineError> {
     if bytes.trim_ascii_start().starts_with(b"{") {
         return native::parse(Path::new("pcb_document.json"), bytes, false);
     }
-    parse_board_source(Path::new("memory.kicad_pcb"), bytes, false)
+    parse_kicad_with_limits(bytes, io::ParseLimits::default())
 }
 
-fn parse_board_source(path: &Path, bytes: &[u8], file_backed: bool) -> Result<Board, EngineError> {
+/// Parse an S-expression board with caller-selected limits. Native JSON has a
+/// separate parser and is not accepted here. See [EngineError::parse_error].
+pub fn parse_kicad_with_limits(
+    bytes: &[u8],
+    limits: io::ParseLimits,
+) -> Result<PhysicalBoardDocument, EngineError> {
+    parse_board_source(Path::new("memory.kicad_pcb"), bytes, false, limits)
+}
+
+fn parse_board_source(
+    path: &Path,
+    bytes: &[u8],
+    file_backed: bool,
+    limits: io::ParseLimits,
+) -> Result<Board, EngineError> {
     if bytes.starts_with(b"version https://git-lfs.github.com/spec/v1") {
         return Err(CliError::new(format!(
             "PCB input is a Git LFS pointer, not materialized board data: {}. Supply the actual .kicad_pcb payload (materialize this asset in its source checkout, or use an existing payload whose SHA-256 matches the pointer). No files were fetched or changed.",
             path.display()
         )));
     }
-    let (document, quoted_type_filter_tokens) = parse_document_with_lexical_evidence(bytes)?;
+    let (document, quoted_type_filter_tokens) =
+        io::parse_document_with_lexical_evidence_and_limits(bytes, limits)?;
     if document.head() != Some("kicad_pcb") {
         return Err(CliError::new(
             "input is not a KiCad PCB S-expression document",
@@ -1180,7 +1188,23 @@ fn csv_field(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 
+fn spreadsheet_field(value: &str) -> String {
+    let text = value
+        .trim_start_matches(|ch: char| ch.is_whitespace() || ch.is_control() || ch == '\u{feff}');
+    if value.starts_with(['\t', '\n', '\r'])
+        || text.starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
+    {
+        csv_field(&format!("'{value}"))
+    } else {
+        csv_field(value)
+    }
+}
+
 fn placements_csv(board: &Board) -> Result<String, CliError> {
+    format_placements(board, csv_field)
+}
+
+fn format_placements(board: &Board, field: fn(&str) -> String) -> Result<String, CliError> {
     if board
         .footprints
         .iter()
@@ -1240,15 +1264,15 @@ fn placements_csv(board: &Board) -> Result<String, CliError> {
     );
     for footprint in &board.footprints {
         let row = [
-            csv_field(&footprint.reference),
+            field(&footprint.reference),
             footprint.reference_is_placeholder.to_string(),
-            csv_field(&footprint.value),
-            csv_field(&footprint.library_id),
-            csv_field(&footprint.side),
+            field(&footprint.value),
+            field(&footprint.library_id),
+            field(&footprint.side),
             footprint.x_mm.unwrap_or_default().to_string(),
             footprint.y_mm.unwrap_or_default().to_string(),
             footprint.rotation_deg.unwrap_or_default().to_string(),
-            csv_field(&footprint.uuid),
+            field(&footprint.uuid),
             footprint.pad_count.to_string(),
             footprint.model_count.to_string(),
             footprint.dnp.to_string(),
@@ -1331,113 +1355,6 @@ fn write_new_file(path: &Path, contents: &[u8]) -> Result<(), CliError> {
         let _ = fs::remove_file(&temp_path);
     }
     result
-}
-
-struct Sha256 {
-    state: [u32; 8],
-    block: [u8; 64],
-    block_len: usize,
-    total_bytes: u64,
-}
-
-impl Sha256 {
-    fn new() -> Self {
-        Self {
-            state: [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-                0x5be0cd19,
-            ],
-            block: [0; 64],
-            block_len: 0,
-            total_bytes: 0,
-        }
-    }
-
-    fn update(&mut self, mut input: &[u8]) {
-        self.total_bytes = self.total_bytes.wrapping_add(input.len() as u64);
-        if self.block_len > 0 {
-            let count = (64 - self.block_len).min(input.len());
-            self.block[self.block_len..self.block_len + count].copy_from_slice(&input[..count]);
-            self.block_len += count;
-            input = &input[count..];
-            if self.block_len < 64 {
-                return;
-            }
-            sha256_compress(&mut self.state, &self.block);
-            self.block_len = 0;
-        }
-        let mut full_blocks = input.chunks_exact(64);
-        for bytes in &mut full_blocks {
-            sha256_compress(
-                &mut self.state,
-                bytes.try_into().expect("exact SHA-256 block"),
-            );
-        }
-        let remainder = full_blocks.remainder();
-        self.block[..remainder.len()].copy_from_slice(remainder);
-        self.block_len = remainder.len();
-    }
-
-    fn finalize(mut self) -> [u8; 32] {
-        let bit_length = self.total_bytes.wrapping_mul(8);
-        self.block[self.block_len] = 0x80;
-        self.block_len += 1;
-        if self.block_len > 56 {
-            self.block[self.block_len..].fill(0);
-            sha256_compress(&mut self.state, &self.block);
-            self.block = [0; 64];
-        } else {
-            self.block[self.block_len..56].fill(0);
-        }
-        self.block[56..].copy_from_slice(&bit_length.to_be_bytes());
-        sha256_compress(&mut self.state, &self.block);
-        let mut digest = [0; 32];
-        for (index, word) in self.state.iter().enumerate() {
-            digest[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
-        }
-        digest
-    }
-}
-
-fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
-    let mut words = [0u32; 64];
-    for (index, bytes) in block.chunks_exact(4).take(16).enumerate() {
-        words[index] = u32::from_be_bytes(bytes.try_into().expect("four-byte word"));
-    }
-    for index in 16..64 {
-        let x = words[index - 15];
-        let y = words[index - 2];
-        let small_sigma_0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3);
-        let small_sigma_1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10);
-        words[index] = words[index - 16]
-            .wrapping_add(small_sigma_0)
-            .wrapping_add(words[index - 7])
-            .wrapping_add(small_sigma_1);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for index in 0..64 {
-        let big_sigma_1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let choose = (e & f) ^ ((!e) & g);
-        let temp_1 = h
-            .wrapping_add(big_sigma_1)
-            .wrapping_add(choose)
-            .wrapping_add(SHA256_ROUND_CONSTANTS[index])
-            .wrapping_add(words[index]);
-        let big_sigma_0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let majority = (a & b) ^ (a & c) ^ (b & c);
-        let temp_2 = big_sigma_0.wrapping_add(majority);
-        h = g;
-        g = f;
-        f = e;
-        e = d.wrapping_add(temp_1);
-        d = c;
-        c = b;
-        b = a;
-        a = temp_1.wrapping_add(temp_2);
-    }
-    for (slot, value) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-        *slot = slot.wrapping_add(value);
-    }
 }
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -1796,6 +1713,50 @@ mod tests {
                 .contents
                 .contains("data-view-transform=\"horizontal-mirror\"")
         );
+    }
+
+    #[test]
+    fn spreadsheet_mode_changes_only_formula_like_text() {
+        for text in [
+            "=1+1",
+            " +123",
+            "-A",
+            "@test",
+            "\tfoo",
+            "\rbar",
+            "\n=1",
+            "\u{feff}＝x",
+        ] {
+            assert_eq!(spreadsheet_field(text), csv_field(&format!("'{text}")));
+        }
+        let mut board = parse_board(include_bytes!(
+            "../tests/fixtures/assembly-e2e/single-resistor.kicad_pcb"
+        ))
+        .unwrap();
+        board.footprints[0].value = "=1+\"2\",x".into();
+        board.footprints[0].x_mm = Some(-1.25);
+        let raw = board.placements_csv().unwrap();
+        assert!(raw.contains("\"=1+\"\"2\"\",x\""));
+        assert_eq!(
+            board.placements_csv_for_spreadsheet().unwrap(),
+            raw.replace("\"=1", "\"'=1")
+        );
+        assert_eq!(board.placements_csv().unwrap(), raw);
+    }
+
+    #[test]
+    fn board_parser_retains_syntax_diagnostics() {
+        let error = parse_kicad_with_limits(
+            b"(kicad_pcb)",
+            io::ParseLimits {
+                max_nodes: 1,
+                ..Default::default()
+            },
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error.parse_error().unwrap().byte_offset(), 1);
+        assert!(std::error::Error::source(&error).is_some());
     }
 
     #[test]

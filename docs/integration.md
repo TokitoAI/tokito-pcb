@@ -732,3 +732,23 @@ that each round hole or slot forms a separate interior contour. It rejects
 intersecting holes, explicit pad drill offsets and edge breakouts. Blind and
 micro vias do not create through cuts. The operation only changes the substrate
 projection. It does not clip surface artwork or add a plated barrel.
+
+### Parser controls in 0.2.1
+
+For S-expression boards, call `parse_kicad_with_limits(bytes, limits)` with
+`io::ParseLimits { max_nodes: 100_000, ..Default::default() }`, for example.
+Input bytes, tokens, nodes and nesting depth can each be tightened. The parser
+reads each token once and retains the syntax tree. These limits do not cap
+total process memory or apply to native JSON, asset decoding or rendering.
+
+For a syntax failure, `EngineError::parse_error()` exposes a stable code and
+zero-based byte offset. Semantic and I/O failures may have no parser error.
+`io::parse_document_with_atom_spans` also returns each atom's original byte range
+and quote flag in source order. Use this when literal syntax matters.
+
+Keep model roots in trusted directories. The resolver checks the opened file
+before and after reading. On Unix it also compares device and inode. These
+checks do not isolate a directory tree controlled by a concurrent writer.
+
+Use `board.placements_csv_for_spreadsheet()` for manual spreadsheet review.
+Keep `board.placements_csv()` for machine-readable inventory.

@@ -58,6 +58,7 @@ directory created by `package build`. The root aliases `inspect`, `validate`,
 ```sh
 tokito-cli pcb export svg "$board" --output blink-top.svg --side top
 tokito-cli pcb export placements "$board" --output blink-placements.csv
+tokito-cli pcb export placements "$board" --output review.csv --spreadsheet
 tokito-cli pcb export pos "$board" --format csv --output blink-front.csv \
   --side front --units mm --exclude-dnp
 tokito-cli pcb export pos "$board" --format ascii --output blink-back.pos \
@@ -319,3 +320,12 @@ and full KiCad export parity are outside its scope.
 Dataset requests use a canonical HTTPS GitHub repository name as a provenance
 label, for example `https://github.com/example/boards`. The tool does not
 fetch that URL. A byte match alone cannot authenticate the named publisher.
+
+### Opening placements in a spreadsheet
+
+Use `--spreadsheet` after the output path when inspecting placements from an
+untrusted board. It adds a leading apostrophe to formula-like text cells.
+Coordinates and angles remain numbers. Spreadsheet importers differ, so import
+text columns as text and disable formula evaluation where available.
+Use the default output for manufacturing. The spreadsheet flag changes identifiers
+and never applies to package inventories or POS files.

@@ -1,8 +1,8 @@
 [package]
 name = "tokito-pcb-io"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
-rust-version = "1.87"
+rust-version = "1.95"
 description = "Tokito PCB parsing, outline validation, footprint geometry and VRML and STEP mesh decoding"
 license = "MIT"
 repository = "https://github.com/TokitoAI/tokito-pcb"
@@ -18,5 +18,5 @@ earcut = "=0.4.11"
 oxideav-ifc = { version = ">=0.0.3, <0.1", default-features = false }
 oxideav-step = { version = "=0.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 sha2 = "0.10"

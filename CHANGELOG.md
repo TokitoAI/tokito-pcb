@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — tokito-pcb 0.2.1 and tokito-pcb-io 0.1.2
+
+- Both manifests now declare Rust 1.95, required by the locked IFC dependency. Parsing stops at the first structural error, so malformed trailing tokens report trailing content without scanning the rest of the file.
+- Parse S-expressions in one pass with configurable limits, error codes, byte offsets and optional quote spans. Reject octal escapes above 377.
+- Index components for filtered SVG and check opened model files before and after reading.
+- Add opt-in spreadsheet formatting to placement CSV. Raw exports keep the original fields.
+- Use sha2 for all source digests and require serde_json 1.0.157 or later.
+
 ## 0.2.0
 
 Read native Tokito Desktop PCB documents and resolve their local WRL and STEP

@@ -735,10 +735,10 @@ impl Bvh2d {
         stack.push((self.nodes[0].bounds.min_dist_to_point(pt), 0));
         let mut best: Option<(f64, usize)> = None;
         while let Some((node_dist, idx)) = stack.pop() {
-            if let Some((best_dist, _)) = best {
-                if node_dist > best_dist * (1.0 + 1e-12) + 1e-15 {
-                    continue;
-                }
+            if let Some((best_dist, _)) = best
+                && node_dist > best_dist * (1.0 + 1e-12) + 1e-15
+            {
+                continue;
             }
             let node = &self.nodes[idx];
             if node.count > 0 {
