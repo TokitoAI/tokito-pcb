@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — tokito-pcb 0.2.1 and tokito-pcb-io 0.1.2
+## 2026-12-29 — [tokito-pcb 0.2.1](https://crates.io/crates/tokito-pcb/0.2.1) and [tokito-pcb-io 0.1.2](https://crates.io/crates/tokito-pcb-io/0.1.2)
 
 - Both manifests now declare Rust 1.95, required by the locked IFC dependency. Parsing stops at the first structural error, so malformed trailing tokens report trailing content without scanning the rest of the file.
 - Parse S-expressions in one pass with configurable limits, error codes, byte offsets and optional quote spans. Reject octal escapes above 377.

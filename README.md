@@ -27,6 +27,8 @@ model. Blender supplied the camera, lighting and background for both images.*
 
 ## Use the engine
 
+Use Rust 1.95 or newer. [Tokito PCB 0.2.1](https://crates.io/crates/tokito-pcb/0.2.1) includes [parser limits and diagnostics](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/integration.md#parser-controls-in-021) and an opt-in spreadsheet export. Use the default placement CSV for manufacturing.
+
 ```sh
 cargo add tokito-pcb --no-default-features
 ```

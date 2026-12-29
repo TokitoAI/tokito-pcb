@@ -1,6 +1,6 @@
 # Building with Tokito PCB
 
-This guide explains how to embed the standalone offline Rust engine crate `tokito-pcb` (`0.2.0`, imported as `tokito_pcb`) inside a Rust UI or 3D renderer.
+This guide explains how to embed the standalone offline Rust engine crate `tokito-pcb` (`0.2.1`, imported as `tokito_pcb`) inside a Rust UI or 3D renderer.
 
 Tokito PCB reads native Desktop boards, `.kicad_pcb` files and verified v0.1 Tokito board packages purely in Rust offline. It exposes typed engineering records, 2D render primitives, validated physical board outlines, explicit local/embedded 3D model resolution, placement math, and self-contained GLB export with explicit coverage accounting.
 
@@ -10,7 +10,7 @@ Add `tokito-pcb` to `Cargo.toml` (MSRV `1.95`, Rust edition `2024`):
 
 ```toml
 [dependencies]
-tokito-pcb = { version = "0.2.0", default-features = false }
+tokito-pcb = { version = "0.2.1", default-features = false }
 ```
 
 Library entry points at the crate root (`tokito_pcb`):
@@ -729,7 +729,9 @@ fn drilled_glb(board: PhysicalBoardDocument) -> Result<Vec<u8>, EngineError> {
 For an assembly, call `export_glb_with_models` on the drilled document instead.
 Apply any endpoint chaining tolerance before drilling. The operation checks
 that each round hole or slot forms a separate interior contour. It rejects
-intersecting holes, explicit pad drill offsets and edge breakouts. Blind and
+intersecting holes and edge breakouts. Native Tokito pads support drill offsets
+and independent slot rotation. Explicit offsets in imported `.kicad_pcb` files
+are rejected. Blind and
 micro vias do not create through cuts. The operation only changes the substrate
 projection. It does not clip surface artwork or add a plated barrel.
 
