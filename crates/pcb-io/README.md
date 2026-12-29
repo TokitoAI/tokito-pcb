@@ -45,3 +45,10 @@ assert_eq!(&input[atoms[1].start..atoms[1].end], br#""Reference""#);
 Spans use zero-based byte offsets with an exclusive end. Quoted spans
 include both delimiters. Use `parse_document_with_limits` to skip the span
 array. For rejected input, inspect `ParseError::code` and `byte_offset`.
+
+## Parser limits and diagnostics
+
+Version 0.1.2 requires Rust 1.95 or newer. Use `parse_document_with_atom_spans`
+when an importer needs the original quoting and byte range of each atom.
+Syntax errors include a code and a zero-based byte offset. Parser limits apply
+to S-expressions. Model decoding and native JSON have separate input policies.
