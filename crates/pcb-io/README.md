@@ -1,6 +1,6 @@
-# tokito-pcb-io
+# Tokito PCB I/O
 
-Low-level Rust primitives for reading KiCad S-expressions, validating board
+Tokito’s Rust primitives for parsing board data, validating board
 contours, extruding shells and decoding supported VRML and STEP meshes.
 The library has no UI or graphics context requirement.
 

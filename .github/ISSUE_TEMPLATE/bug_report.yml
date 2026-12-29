@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a parsing, geometry, model or export problem
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: {label: Crate version and platform}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Minimal Rust code or command and shareable input}
+    validations: {required: true}
+  - type: textarea
+    id: result
+    attributes: {label: Expected and actual results including units}
+    validations: {required: true}

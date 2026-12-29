@@ -1,0 +1,11 @@
+name: Feature request
+description: Describe a PCB workflow or file format
+labels: [enhancement]
+body:
+  - type: textarea
+    id: workflow
+    attributes: {label: What are you building and what data do you need}
+    validations: {required: true}
+  - type: textarea
+    id: example
+    attributes: {label: Example input and desired Rust API or output}
