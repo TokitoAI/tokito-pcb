@@ -1,0 +1,41 @@
+[package]
+name = "tokito-pcb"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Headless Rust PCB engine for KiCad import, typed board geometry, component placement and 3D GLB export"
+license = "MIT"
+repository = "https://github.com/TokitoAI/tokito-pcb"
+documentation = "https://docs.rs/tokito-pcb"
+readme = "README.md"
+keywords = ["pcb", "kicad", "eda", "glb", "electronics"]
+categories = ["science", "visualization", "command-line-utilities"]
+include = ["/src/**", "/tests/fixtures/**", "/Cargo.toml", "/README.md", "/LICENSE", "/docs/integration.md", "/examples/assemble.rs", "/examples/blink/blink.kicad_pcb", "/examples/blink/models/*.wrl", "/CHANGELOG.md"]
+
+[lib]
+name = "tokito_pcb"
+
+[workspace]
+members = ["crates/pcb-io"]
+resolver = "3"
+
+[features]
+default = ["cli"]
+cli = ["dep:gix"]
+# Enables a controlled fault hook used only by the local bundle cleanup E2E.
+e2e-test-hooks = []
+
+[[bin]]
+name = "tokito-cli"
+required-features = ["cli"]
+path = "src/main.rs"
+
+[dependencies]
+tokito-pcb-io = { path = "crates/pcb-io", version = "0.1.0" }
+gix = { optional = true, version = "=0.91.0", default-features = false, features = ["sha1"] }
+earcut = "=0.4.11"
+gltf = { version = "=1.4.1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ruzstd = "=0.9.1"
+sha2 = "0.10"
