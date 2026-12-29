@@ -30,6 +30,7 @@ mod drilled;
 pub mod embedded;
 #[cfg(feature = "cli")]
 mod flat_output;
+mod native;
 pub use tokito_pcb_io as io;
 pub use tokito_pcb_io::footprint_family;
 pub use tokito_pcb_io::{EngineError, SourceNode, component_pose, footprint_inspect, model_mesh};
@@ -110,6 +111,7 @@ pub struct PhysicalBoardDocument {
     geometry: geometry::Geometry,
     outline: topology::OutlineReport,
     engineering: document::EngineeringData,
+    native_json: Option<std::sync::Arc<serde_json::Value>>,
     source_document: Sexp,
     // The public source tree normalizes strings to atoms. Retain lexical
     // evidence needed to validate native footprint type tokens independently.
@@ -179,6 +181,7 @@ pub enum PhysicalUnits {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceCoordinateFrame {
     KiCadBoardYDown,
+    TokitoBoardYDown,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct SourceMetadata<'a> {
@@ -198,7 +201,18 @@ impl PhysicalBoardDocument {
             sha256: &self.source_sha256,
             format_version: self.version,
             units: PhysicalUnits::Millimetres,
-            coordinate_frame: SourceCoordinateFrame::KiCadBoardYDown,
+            coordinate_frame: if self.native_json.is_some() {
+                SourceCoordinateFrame::TokitoBoardYDown
+            } else {
+                SourceCoordinateFrame::KiCadBoardYDown
+            },
+        }
+    }
+    fn frame_label(&self) -> &'static str {
+        if self.native_json.is_some() {
+            "Tokito-board-Y-down"
+        } else {
+            "KiCad-board-Y-down"
         }
     }
     pub fn thickness_mm(&self) -> Option<f64> {
@@ -286,7 +300,7 @@ impl PhysicalBoardDocument {
             .map(|b| json!({"minX":b.min_x,"minY":b.min_y,"maxX":b.max_x,"maxY":b.max_y}));
         let report = json!({
             "reportVersion":"1.0.0", "sourceSha256":self.source_sha256,
-            "units":"mm", "coordinateFrame":"KiCad-board-Y-down",
+            "units":"mm", "coordinateFrame":self.frame_label(),
             "valid":self.outline.is_valid(), "joinToleranceMm":self.outline.join_tolerance_mm,
             "bounds":bounds, "primitives":primitives, "contours":contours,
             "diagnostics":diagnostics, "geometryComplete":false,
@@ -297,7 +311,20 @@ impl PhysicalBoardDocument {
             serde_json::to_string_pretty(&report).expect("finite physical report")
         )
     }
-    /// Parsed source syntax is retained for fields not interpreted by this subset.
+    /// Original Desktop JSON including fields outside the geometry projection.
+    pub fn tokito_document(&self) -> Option<&serde_json::Value> {
+        self.native_json.as_deref()
+    }
+    /// Format of the original bytes whose digest is returned by [Self::source].
+    pub fn source_format(&self) -> &'static str {
+        if self.native_json.is_some() {
+            "tokito_pcb"
+        } else {
+            "kicad_pcb"
+        }
+    }
+    /// Normalized geometry tree. For native documents use [Self::tokito_document]
+    /// to access the original fields and integer nanometres.
     pub fn source_syntax(&self) -> &SourceNode {
         &self.source_document
     }
@@ -939,12 +966,18 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
             path.display()
         )));
     }
-    if !path
+    let json = path
         .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("kicad_pcb"))
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+    if !json
+        && !path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("kicad_pcb"))
     {
-        return Err(CliError::new("input must have a .kicad_pcb extension"));
+        return Err(CliError::new(
+            "input must have a .kicad_pcb extension or be a Tokito board JSON file",
+        ));
     }
     let bytes = read_bounded_file(path, MAX_INPUT_BYTES).map_err(|error| {
         CliError::new(format!(
@@ -952,7 +985,11 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
             path.display()
         ))
     })?;
-    parse_board_source(path, &bytes, true)
+    if json {
+        native::parse(path, &bytes, true)
+    } else {
+        parse_board_source(path, &bytes, true)
+    }
 }
 
 /// Parse a PCB from memory without reading any files.
@@ -967,6 +1004,9 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
 /// # Ok::<(), tokito_pcb::EngineError>(())
 /// ```
 pub fn parse_board(bytes: &[u8]) -> Result<PhysicalBoardDocument, EngineError> {
+    if bytes.trim_ascii_start().starts_with(b"{") {
+        return native::parse(Path::new("pcb_document.json"), bytes, false);
+    }
     parse_board_source(Path::new("memory.kicad_pcb"), bytes, false)
 }
 
@@ -994,6 +1034,24 @@ fn parse_board_source(path: &Path, bytes: &[u8], file_backed: bool) -> Result<Bo
             "unsupported KiCad PCB format version {version}; this build accepts reviewed format dates {MIN_REVIEWED_BOARD_FORMAT_VERSION} through {MAX_REVIEWED_BOARD_FORMAT_VERSION}"
         )));
     }
+    project_board(
+        path,
+        bytes,
+        file_backed,
+        document,
+        version,
+        quoted_type_filter_tokens,
+    )
+}
+
+fn project_board(
+    path: &Path,
+    bytes: &[u8],
+    file_backed: bool,
+    document: Sexp,
+    version: u64,
+    quoted_type_filter_tokens: bool,
+) -> Result<Board, EngineError> {
     let thickness_mm = document
         .child("general")
         .and_then(|general| child_number(general, "thickness", 1));
@@ -1112,6 +1170,7 @@ fn parse_board_source(path: &Path, bytes: &[u8], file_backed: bool) -> Result<Bo
         geometry,
         outline,
         engineering,
+        native_json: None,
         source_document: document,
         quoted_type_filter_tokens,
     })
@@ -1497,8 +1556,9 @@ fn inspect_json_for_source(board: &Board, source_label: &str) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"schema\":\"tokito.board-inspection.v0\",\"source\":\"{}\",\"format\":\"kicad_pcb\",\"format_version\":{},\"units\":\"mm\",\"board_thickness_mm\":{},\"layers\":[{}],\"counts\":{{\"footprints\":{},\"pads\":{},\"models_referenced\":{},\"nets\":{},\"track_segments\":{},\"track_arcs\":{},\"vias\":{},\"zones\":{},\"edge_cuts_items\":{},\"parsed_svg_primitives\":{}}},\"footprints\":[{}],\"diagnostics\":[{}],\"geometry_export\":\"partial_svg\",\"geometry_complete\":false}}\n",
+        "{{\"schema\":\"tokito.board-inspection.v0\",\"source\":\"{}\",\"format\":\"{}\",\"format_version\":{},\"units\":\"mm\",\"board_thickness_mm\":{},\"layers\":[{}],\"counts\":{{\"footprints\":{},\"pads\":{},\"models_referenced\":{},\"nets\":{},\"track_segments\":{},\"track_arcs\":{},\"vias\":{},\"zones\":{},\"edge_cuts_items\":{},\"parsed_svg_primitives\":{}}},\"footprints\":[{}],\"diagnostics\":[{}],\"geometry_export\":\"partial_svg\",\"geometry_complete\":false}}\n",
         json_escape(source_label),
+        board.source_format(),
         board.version,
         board
             .thickness_mm
@@ -1552,6 +1612,11 @@ fn package_manifest(board: &Board, inspection: &str, placements: &str) -> String
 }
 
 fn package_build(board: &Board, output: &Path) -> Result<(), CliError> {
+    if board.native_json.is_some() {
+        return Err(EngineError::new(
+            "The v0.1 source package requires a .kicad_pcb file. Native Tokito boards retain their JSON source.",
+        ));
+    }
     if !board.file_backed {
         return Err(EngineError::new(
             "package creation needs a file-backed board loaded with load_board",

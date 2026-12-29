@@ -1,10 +1,5 @@
-//! Bounded assembly preparation for the explicitly supported KiCad VRML subset.
-//!
-//! This is deliberately separate from GLB serialization. It resolves one model
-//! reference at a time from caller-approved roots, parses only the bounded VRML
-//! profile, and transforms it into the Tokito board frame. STEP, glTF and GLB
-//! assets remain explicit non-emissions; a successful lookup is not treated as
-//! a successful mesh import.
+//! Bounded assembly preparation for KiCad VRML and native Tokito WRL and STEP assets.
+//! Meshes are placed in the Tokito board frame before GLB serialization.
 
 use crate::PhysicalBoardDocument;
 use crate::component_pose::{
@@ -314,6 +309,7 @@ pub struct AssembledComponentMesh {
     pub component_uuid: Option<String>,
     pub model_source: SourceLocator,
     pub source_asset_sha256: String,
+    pub source_asset_format: ModelAssetFormat,
     pub mesh: PlacedModelMesh,
 }
 
@@ -384,11 +380,10 @@ impl ModelAssembly {
     }
 }
 
-/// Resolve, parse and place the supported local VRML source-model subset.
+/// Resolve, parse and place supported VRML models and native archive STEP models.
 ///
 /// The resolver's approved roots and variables are owned by the caller. This
-/// function performs no model search, no network access, no STEP conversion and
-/// no fallback geometry synthesis.
+/// function performs no network access or fallback geometry synthesis.
 pub fn assemble_supported_vrml_models(
     board: &PhysicalBoardDocument,
     resolver: &ModelResolver,
@@ -420,16 +415,26 @@ pub(crate) fn assemble_supported_vrml_models_for_components(
     resolver: &ModelResolver,
     selected_component_ordinals: &BTreeSet<usize>,
 ) -> ModelAssembly {
-    let planes = board
-        .engineering()
-        .stackup
-        .as_ref()
-        .and_then(|stackup| stackup.outer_copper_planes_mm().ok());
-    let stackup_matches_shell = board.engineering().stackup.as_ref().is_some_and(|stackup| {
-        board
+    let native = board.tokito_document().is_some();
+    let (planes, stackup_matches_shell) = if native {
+        // Native thickness is the validated copper and dielectric sum. Its
+        // outer surfaces coincide with the centred GLB shell.
+        let planes = board
             .thickness_mm()
-            .is_some_and(|t| stackup.matches_nominal_thickness_mm(t))
-    });
+            .map(|t| crate::document::OuterCopperPlanesMm {
+                front_copper_surface_z_mm: t / 2.0,
+                back_copper_surface_z_mm: -t / 2.0,
+            });
+        (planes, true)
+    } else {
+        let stackup = board.engineering().stackup.as_ref();
+        (
+            stackup.and_then(|s| s.outer_copper_planes_mm().ok()),
+            stackup
+                .zip(board.thickness_mm())
+                .is_some_and(|(s, t)| s.matches_nominal_thickness_mm(t)),
+        )
+    };
     let origin = board.outline().bounds.map(|bounds| {
         [
             (bounds.min_x + bounds.max_x) * 0.5,
@@ -567,22 +572,30 @@ pub(crate) fn assemble_supported_vrml_models_for_components(
             );
             continue;
         };
-        if asset.format() != ModelAssetFormat::Wrl {
-            record_diagnostic(
-                &mut result,
-                diagnostic(
-                    model,
-                    Some(component),
-                    ModelAssemblyStatus::UnsupportedAssetFormat,
-                ),
-            );
-            continue;
-        }
-        let Ok(parsed) = parse_vrml_mesh(
-            asset.bytes(),
-            ModelUnits::KiCadLegacyWrlDeciinch,
-            MeshLimits::default(),
-        ) else {
+        let parsed = match asset.format() {
+            ModelAssetFormat::Wrl => parse_vrml_mesh(
+                asset.bytes(),
+                asset
+                    .native_wrl_units
+                    .unwrap_or(ModelUnits::KiCadLegacyWrlDeciinch),
+                MeshLimits::default(),
+            ),
+            ModelAssetFormat::Step if native => {
+                crate::step_geometry::parse_step_mesh(asset.bytes()).map(|parsed| parsed.mesh)
+            }
+            _ => {
+                record_diagnostic(
+                    &mut result,
+                    diagnostic(
+                        model,
+                        Some(component),
+                        ModelAssemblyStatus::UnsupportedAssetFormat,
+                    ),
+                );
+                continue;
+            }
+        };
+        let Ok(parsed) = parsed else {
             record_diagnostic(
                 &mut result,
                 diagnostic(model, Some(component), ModelAssemblyStatus::MeshRejected),
@@ -612,7 +625,31 @@ pub(crate) fn assemble_supported_vrml_models_for_components(
             );
             continue;
         };
-        let Ok(mesh) = place_model_mesh_in_glb_m(&parsed, placement) else {
+        let placed = if native {
+            // Undo the normalized model-axis mapping in native::components.
+            // The native helper uses the actual surface, without a STEP standoff.
+            let [x, y, z] = placement.model.offset_mm;
+            let [rx, ry, rz] = placement.model.rotation_deg;
+            crate::component_pose::place_board_model(
+                &parsed,
+                crate::component_pose::BoardModelPlacement {
+                    position_mm: placement.board_position_mm,
+                    origin_mm: placement.board_origin_mm,
+                    thickness_mm: placement.front_copper_surface_z_mm
+                        - placement.back_copper_surface_z_mm,
+                    clockwise_deg: -placement.footprint_rotation_deg,
+                    side: placement.side,
+                    model: ModelTransformMm {
+                        offset_mm: [x, -y, -z],
+                        rotation_deg: [-rx, ry, rz],
+                        scale: placement.model.scale,
+                    },
+                },
+            )
+        } else {
+            place_model_mesh_in_glb_m(&parsed, placement)
+        };
+        let Ok(mesh) = placed else {
             record_diagnostic(
                 &mut result,
                 diagnostic(
@@ -641,6 +678,7 @@ pub(crate) fn assemble_supported_vrml_models_for_components(
             component_uuid: component.source.source_uuid.as_deref().map(str::to_owned),
             model_source: model.source.clone(),
             source_asset_sha256: asset.sha256().to_owned(),
+            source_asset_format: asset.format(),
             mesh,
         });
     }
@@ -837,6 +875,58 @@ mod tests {
             MAX_RETAINED_MODEL_DIAGNOSTICS + 7
         );
         assert!(!assembly.is_complete_for_source_models());
+    }
+
+    #[test]
+    fn native_archive_units_and_step_geometry_reach_the_placed_mesh() {
+        let wrl = b"#VRML V2.0 utf8\nShape { geometry IndexedFaceSet { coord Coordinate { point [0 0 0, 1 0 0, 0 1 0] } coordIndex [0,1,2,-1] } }";
+        let step = include_bytes!("../tests/fixtures/declared-mm-triangle.step");
+        for (bytes, suffix, width_m) in [
+            (wrl.as_slice(), "mm.wrl", 0.001),
+            (wrl.as_slice(), "deciinch.wrl", 0.00254),
+            (step.as_slice(), "step", 0.001),
+        ] {
+            let (root, board) = crate::model_resolver::tests::native_fixture(bytes);
+            let digest = crate::sha256_hex(bytes);
+            fs::write(root.join(format!("pcb_models_v1/{digest}.{suffix}")), bytes).unwrap();
+            let resolver = ModelResolver::new(ModelResolverConfig::new(&root)).unwrap();
+            let assembly = assemble_supported_vrml_models(&board, &resolver);
+            assert!(
+                assembly.diagnostics.is_empty(),
+                "{suffix}: {:?}",
+                assembly.diagnostics
+            );
+            assert_eq!(assembly.emitted.len(), 1);
+            let emitted = &assembly.emitted[0];
+            assert_eq!(emitted.source_asset_sha256, digest);
+            assert_eq!(
+                emitted.source_asset_format.as_str(),
+                if suffix == "step" { "step" } else { "wrl" }
+            );
+            let positions = emitted.mesh.parts.iter().flat_map(|p| &p.positions_m);
+            let min = positions
+                .clone()
+                .map(|p| p[0])
+                .fold(f64::INFINITY, f64::min);
+            let max = positions.map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
+            assert!((max - min - width_m).abs() < 1e-10, "{suffix}");
+            if suffix.ends_with("wrl") {
+                for (side, height) in [("front", 0.0008), ("back", -0.0008)] {
+                    let mut json = board.tokito_document().unwrap().clone();
+                    json["components"]["component"]["placement"]["side"] = serde_json::json!(side);
+                    let board = crate::parse_board(&serde_json::to_vec(&json).unwrap()).unwrap();
+                    let result = assemble_supported_vrml_models(&board, &resolver);
+                    assert_eq!(result.emitted.len(), 1);
+                    assert!(
+                        result.emitted[0].mesh.parts[0]
+                            .positions_m
+                            .iter()
+                            .all(|p| (p[1] - height).abs() < 1e-12)
+                    );
+                }
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]

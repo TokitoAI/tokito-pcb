@@ -1,6 +1,6 @@
 [package]
 name = "tokito-pcb"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Tokito PCB engine for parsing boards, inspecting geometry and exporting placements, SVG and 3D GLB assemblies"

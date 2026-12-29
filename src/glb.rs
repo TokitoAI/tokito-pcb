@@ -1,10 +1,10 @@
-//! Pure-Rust GLB export for a validated board shell and a bounded local VRML subset.
+//! Pure-Rust GLB export for validated board shells and supported local models.
 //! Source: KiCad board files use mm and a saved Y-down frame. Output is metres,
 //! right-handed, Y-up, with the board plane in XZ and its slab centered at Y=0.
 //! GLB container alignment follows Khronos glTF 2.0:
 //! <https://github.com/KhronosGroup/glTF/blob/main/specification/2.0/Specification.adoc>
 //! General VRML and glTF/GLB component imports remain unsupported. STEP is
-//! accepted only as an explicitly assigned, bounded mesh candidate; neither
+//! supported for native assets and explicitly assigned mesh candidates. Neither
 //! export scope claims a complete digital twin or verified phone import.
 
 use super::model_assembly::{
@@ -447,7 +447,16 @@ pub(crate) fn export_board_assembly(
         (bounds.min_y + bounds.max_y) / 2.0,
     );
     let report = GlbCoverageReport {
-        scope: if filter.is_active() {
+        scope: if component_meshes
+            .iter()
+            .any(|m| m.source_asset_format == "step")
+        {
+            if filter.is_active() {
+                "board_shell_and_selected_native_models"
+            } else {
+                "board_shell_and_native_models"
+            }
+        } else if filter.is_active() {
             "board_shell_and_selected_supported_vrml_models"
         } else {
             "board_shell_and_supported_vrml_models"
@@ -731,7 +740,7 @@ fn component_meshes(
                 uuid: emitted.component_uuid.clone(),
                 source_ordinal: emitted.component_source.ordinal,
                 source_asset_sha256: emitted.source_asset_sha256.clone(),
-                source_asset_format: "wrl".to_owned(),
+                source_asset_format: emitted.source_asset_format.as_str().to_owned(),
                 translation_m: None,
                 step_precision_dropped_triangle_count: 0,
                 geometry_diagnostics: Vec::new(),
@@ -1278,17 +1287,17 @@ fn gltf_document(
     let source = board.source();
     let document = json!({
         "asset": {
-            "version": "2.0", "generator": "Tokito CLI",
+            "version": "2.0", "generator": "Tokito PCB",
             "extras": { "tokito": {
                 "format": "tokito.board-shell.glb.v0",
                 "scope": report.scope,
                 "shellGeometryComplete": report.shell_geometry_complete,
                 "wholeBoardDigitalTwinComplete": report.whole_board_digital_twin_complete,
                 "partialExport": report.partial_export,
-                "source": { "format": "kicad_pcb", "sha256": source.sha256, "formatVersion": source.format_version },
+                "source": { "format": board.source_format(), "sha256": source.sha256, "formatVersion": source.format_version },
                 "coordinateFrame": {
                     "units": "m", "handedness": "right-handed", "upAxis": "Y", "boardPlane": "XZ",
-                    "sourceUnits": "mm", "sourceCoordinateFrame": "KiCad-board-Y-down",
+                    "sourceUnits": "mm", "sourceCoordinateFrame": board.frame_label(),
                     "sourceOriginMm": [origin.0, origin.1],
                     "boardTopYMetres": report.thickness_mm * MM_TO_M / 2.0,
                     "boardBottomYMetres": -report.thickness_mm * MM_TO_M / 2.0
@@ -1569,17 +1578,17 @@ fn gltf_assembly_document(
     let bin_len = byte_offset;
     let mut document = json!({
         "asset": {
-            "version": "2.0", "generator": "Tokito CLI",
+            "version": "2.0", "generator": "Tokito PCB",
             "extras": { "tokito": {
                 "format": "tokito.board-assembly.glb.v0",
                 "scope": report.scope,
                 "shellGeometryComplete": report.shell_geometry_complete,
                 "wholeBoardDigitalTwinComplete": report.whole_board_digital_twin_complete,
                 "partialExport": report.partial_export,
-                "source": { "format": "kicad_pcb", "sha256": source.sha256, "formatVersion": source.format_version },
+                "source": { "format": board.source_format(), "sha256": source.sha256, "formatVersion": source.format_version },
                 "coordinateFrame": {
                     "units": "m", "handedness": "right-handed", "upAxis": "Y", "boardPlane": "XZ",
-                    "sourceUnits": "mm", "sourceCoordinateFrame": "KiCad-board-Y-down",
+                    "sourceUnits": "mm", "sourceCoordinateFrame": board.frame_label(),
                     "sourceOriginMm": [origin.0, origin.1],
                     "boardTopYMetres": report.thickness_mm * MM_TO_M / 2.0,
                     "boardBottomYMetres": -report.thickness_mm * MM_TO_M / 2.0

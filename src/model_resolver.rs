@@ -3,6 +3,7 @@
 //! Standard filesystem checks reduce accidental escapes and mutation, but are
 //! not an adversarial race-proof filesystem sandbox.
 use crate::document::{ModelReference, SourceLocator};
+use crate::model_mesh::ModelUnits;
 use crate::{EngineError, PhysicalBoardDocument, embedded, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, Metadata};
@@ -67,6 +68,7 @@ pub enum ModelResolutionStatus {
     Ambiguous,
     OutsideApprovedRoots,
     ChangedDuringRead,
+    DigestMismatch,
     EmbeddedContextRequired,
     EmbeddedInvalidUri,
     EmbeddedMissing,
@@ -96,6 +98,7 @@ impl ModelResolutionStatus {
             Self::IoError => "io_error",
             Self::Ambiguous => "ambiguous",
             Self::OutsideApprovedRoots => "outside_approved_roots",
+            Self::DigestMismatch => "digest_mismatch",
             Self::ChangedDuringRead => "changed_during_read",
             Self::EmbeddedContextRequired => "embedded_context_required",
             Self::EmbeddedInvalidUri => "embedded_invalid_uri",
@@ -124,6 +127,7 @@ pub enum ModelAssetOrigin {
 #[derive(Debug, Clone)]
 pub struct ResolvedModelAsset {
     format: ModelAssetFormat,
+    pub(crate) native_wrl_units: Option<ModelUnits>,
     canonical_path: Option<PathBuf>,
     origin: ModelAssetOrigin,
     bytes: Vec<u8>,
@@ -312,13 +316,19 @@ impl ModelResolver {
         }
     }
 
-    /// Resolve a source reference using its owning board when it is embedded;
-    /// all nonembedded paths retain the same approved-root behavior as `resolve`.
+    /// Native references are project archive digests. KiCad references use embedded or approved local paths.
     pub fn resolve_board_model(
         &self,
         board: &PhysicalBoardDocument,
         model: &ModelReference,
     ) -> ModelResolution {
+        if board.tokito_document().is_some() {
+            return self.resolve_board_model_with_remaining_batch_bytes(
+                board,
+                model,
+                self.max_file_bytes as usize,
+            );
+        }
         if model.hidden {
             return ModelResolution {
                 source: model.source.clone(),
@@ -344,6 +354,7 @@ impl ModelResolver {
                     status: ModelResolutionStatus::Resolved,
                     asset: Some(ResolvedModelAsset {
                         format,
+                        native_wrl_units: None,
                         canonical_path: None,
                         origin: ModelAssetOrigin::EmbeddedBoard {
                             board_sha256: board.source().sha256.to_owned(),
@@ -380,7 +391,8 @@ impl ModelResolver {
             return self.resolve(model);
         };
         let capture_limit = self.max_file_bytes.min(remaining_batch_bytes as u64);
-        if !path.starts_with("kicad-embed://") {
+        let native = board.tokito_document().is_some();
+        if native || !path.starts_with("kicad-embed://") {
             let capture_limit_status = if remaining_batch_bytes < self.max_file_bytes as usize {
                 ModelResolutionStatus::BatchBudgetExceeded
             } else {
@@ -388,7 +400,11 @@ impl ModelResolver {
             };
             return Self::from_lookup_result(
                 model,
-                self.resolve_asset_with_limit(Some(path), capture_limit, capture_limit_status),
+                if native {
+                    self.resolve_native_asset(path, capture_limit, capture_limit_status)
+                } else {
+                    self.resolve_asset_with_limit(Some(path), capture_limit, capture_limit_status)
+                },
             );
         }
 
@@ -408,6 +424,7 @@ impl ModelResolver {
                     status: ModelResolutionStatus::Resolved,
                     asset: Some(ResolvedModelAsset {
                         format,
+                        native_wrl_units: None,
                         canonical_path: None,
                         origin: ModelAssetOrigin::EmbeddedBoard {
                             board_sha256: board.source().sha256.to_owned(),
@@ -592,6 +609,84 @@ impl ModelResolver {
             .into_iter()
             .next()
             .ok_or((ModelResolutionStatus::Missing, "Model asset is missing"))?;
+        self.capture_local(canonical, format, capture_limit, capture_limit_status)
+    }
+
+    fn resolve_native_asset(
+        &self,
+        path: &str,
+        capture_limit: u64,
+        capture_limit_status: ModelResolutionStatus,
+    ) -> Result<ResolvedModelAsset, LookupError> {
+        let digest = path
+            .strip_prefix("sha256:")
+            .filter(|s| {
+                s.len() == 64
+                    && s.bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            })
+            .ok_or((
+                ModelResolutionStatus::InvalidPath,
+                "Invalid native model digest",
+            ))?;
+        let directory = self.variables["KIPRJMOD"].join("pcb_models_v1");
+        let mut found = None;
+        for (suffix, format, units) in [
+            (
+                "mm.wrl",
+                ModelAssetFormat::Wrl,
+                Some(ModelUnits::Millimetres),
+            ),
+            (
+                "deciinch.wrl",
+                ModelAssetFormat::Wrl,
+                Some(ModelUnits::KiCadLegacyWrlDeciinch),
+            ),
+            ("step", ModelAssetFormat::Step, None),
+        ] {
+            let candidate = directory.join(format!("{digest}.{suffix}"));
+            match check_chain(&candidate) {
+                Err((ModelResolutionStatus::Missing, _)) => continue,
+                Err(error) => return Err(error),
+                Ok(()) => {}
+            }
+            let canonical = canonical_local(&candidate).map_err(io_error)?;
+            if canonical != candidate {
+                return Err((
+                    ModelResolutionStatus::InvalidPath,
+                    "Unexpected native model archive path",
+                ));
+            }
+            if found.replace((canonical, format, units)).is_some() {
+                return Err((
+                    ModelResolutionStatus::Ambiguous,
+                    "Multiple native assets for one digest",
+                ));
+            }
+        }
+        let (canonical, format, units) = found.ok_or((
+            ModelResolutionStatus::Missing,
+            "Native model asset is missing",
+        ))?;
+        let mut asset =
+            self.capture_local(canonical, format, capture_limit, capture_limit_status)?;
+        asset.native_wrl_units = units;
+        if asset.sha256() != digest {
+            return Err((
+                ModelResolutionStatus::DigestMismatch,
+                "Native model SHA-256 mismatch",
+            ));
+        }
+        Ok(asset)
+    }
+
+    fn capture_local(
+        &self,
+        canonical: PathBuf,
+        format: ModelAssetFormat,
+        capture_limit: u64,
+        capture_limit_status: ModelResolutionStatus,
+    ) -> Result<ResolvedModelAsset, LookupError> {
         let path_metadata = fs::metadata(&canonical).map_err(io_error)?;
         if !path_metadata.is_file() {
             return Err((
@@ -646,6 +741,7 @@ impl ModelResolver {
         let sha256 = sha256_hex(&bytes);
         Ok(ResolvedModelAsset {
             format,
+            native_wrl_units: None,
             canonical_path: Some(canonical),
             origin: ModelAssetOrigin::LocalFile,
             bytes,
@@ -863,9 +959,133 @@ fn within_root(path: &Path, root: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::within_root;
-    use std::path::Path;
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn native_fixture(bytes: &[u8]) -> (PathBuf, PhysicalBoardDocument) {
+        let digest = sha256_hex(bytes);
+        let mut doc = serde_json::json!({
+            "schema_version":12, "id":"assembly", "revision":1, "units":"nanometres",
+            "metadata":{}, "technical_layers":{}, "rules":{}, "nets":{}, "traces":{},
+            "vias":{}, "holes":{}, "zones":{}, "outline":{},
+            "copper_stack":[
+                {"id":"f","name":"F.Cu","copper_thickness_nm":35000,"dielectric_after_nm":1530000},
+                {"id":"b","name":"B.Cu","copper_thickness_nm":35000,"dielectric_after_nm":null}
+            ],
+            "components":{"component":{
+                "reference":"U1","footprint":"test","pads":{},
+                "placement":{"position":{"x_nm":5000000,"y_nm":5000000},"side":"front","rotation_udeg":0},
+                "models":{"body":{"sha256":digest,"transform":{
+                    "translation_nm":[0,0,0],"rotation_udeg":[0,0,0],"scale_ppm":[1000000,1000000,1000000]
+                }}}
+            }}
+        });
+        let corners = [(0, 0), (10000000, 0), (10000000, 10000000), (0, 10000000)];
+        for (i, (x, y)) in corners.into_iter().enumerate() {
+            let (u, v) = corners[(i + 1) % 4];
+            doc["outline"][i.to_string()] = serde_json::json!({
+                "kind":"line","start":{"x_nm":x,"y_nm":y},"end":{"x_nm":u,"y_nm":v}
+            });
+        }
+        let board = crate::parse_board(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("tokito-native-{}-{nonce}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("pcb_models_v1")).unwrap();
+        (root, board)
+    }
+
+    #[test]
+    fn native_lookup_is_project_only_digest_checked_and_bounded() {
+        use ModelResolutionStatus::*;
+        let bytes = b"abc";
+        let (root, board) = native_fixture(bytes);
+        let model = &board.engineering().models[0];
+        let library = root.join("library");
+        fs::create_dir_all(library.join("pcb_models_v1")).unwrap();
+        let relative = format!("pcb_models_v1/{}.mm.wrl", sha256_hex(bytes));
+        fs::write(library.join(&relative), bytes).unwrap();
+        let mut config = ModelResolverConfig::new(&root);
+        config.library_roots.push(library);
+        let resolver = ModelResolver::new(config.clone()).unwrap();
+        let resolve = || resolver.resolve_board_model(&board, model);
+        assert_eq!(resolve().status, Missing);
+        let path = root.join(&relative);
+        fs::write(&path, b"abd").unwrap();
+        assert_eq!(resolve().status, DigestMismatch);
+        assert!(resolve().asset.is_none());
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(resolve().asset.unwrap().bytes(), bytes);
+        assert_eq!(resolver.resolve(model).status, InvalidPath);
+        let kicad = crate::parse_board(b"(kicad_pcb (version 20240108) (general (thickness 1.6)) (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal)))").unwrap();
+        assert_eq!(
+            resolver.resolve_board_model(&kicad, model).status,
+            InvalidPath
+        );
+        assert_eq!(
+            resolver
+                .resolve_board_model_with_remaining_batch_bytes(&board, model, 2)
+                .status,
+            BatchBudgetExceeded
+        );
+        assert_eq!(
+            resolver
+                .resolve_board_model_with_remaining_batch_bytes(&board, model, 3)
+                .status,
+            Resolved
+        );
+        config.max_file_bytes = 2;
+        assert_eq!(
+            ModelResolver::new(config)
+                .unwrap()
+                .resolve_board_model(&board, model)
+                .status,
+            TooLarge
+        );
+        fs::write(
+            root.join(format!("pcb_models_v1/{}.step", sha256_hex(bytes))),
+            bytes,
+        )
+        .unwrap();
+        assert_eq!(resolve().status, Ambiguous);
+        for raw in [
+            "../bad.wrl".to_owned(),
+            relative,
+            format!("sha256:{}", "A".repeat(64)),
+        ] {
+            let mut invalid = model.clone();
+            invalid.path = Some(raw);
+            assert_eq!(
+                resolver.resolve_board_model(&board, &invalid).status,
+                InvalidPath
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_archive_rejects_symlink_even_to_matching_bytes() {
+        let (root, board) = native_fixture(b"abc");
+        let target = root.join("target");
+        fs::write(&target, b"abc").unwrap();
+        std::os::unix::fs::symlink(
+            target,
+            root.join(format!("pcb_models_v1/{}.step", sha256_hex(b"abc"))),
+        )
+        .unwrap();
+        let resolver = ModelResolver::new(ModelResolverConfig::new(&root)).unwrap();
+        let result = resolver.resolve_board_model(&board, &board.engineering().models[0]);
+        assert_eq!(result.status, ModelResolutionStatus::InvalidPath);
+        assert!(result.asset.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn approved_root_requires_exact_component_spelling() {

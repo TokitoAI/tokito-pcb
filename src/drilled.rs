@@ -4,7 +4,7 @@ use crate::{EngineError, PhysicalBoardDocument, document::source_local_to_board,
 impl PhysicalBoardDocument {
     /// Build a checked physical outline with through vias, round pad holes and slots.
     ///
-    /// Blind and micro vias do not span the slab. Offset drills, intersecting
+    /// Blind and micro vias do not span the slab. Imported drill offsets, intersecting
     /// contours and holes outside the board return an error. The saved outline
     /// and the 2D artwork are unchanged.
     pub fn drilled_outline(&self) -> Result<OutlineReport, EngineError> {
@@ -50,15 +50,22 @@ impl PhysicalBoardDocument {
             if !matches!(pad.pad_type.as_deref(), Some("thru_hole" | "np_thru_hole")) {
                 return Err(invalid());
             }
-            if self
+            let source = self
                 .source_node(&pad.source)
-                .and_then(|node| node.child("drill"))
-                .and_then(|node| node.child("offset"))
-                .is_some()
-            {
-                return Err(EngineError::new("explicit drill offsets are unsupported"));
+                .and_then(|node| node.child("drill"));
+            let mut center = pad.board_position_mm.ok_or_else(invalid)?;
+            let pad_angle = pad.source_local_pose.effective_rotation_deg();
+            if source.and_then(|node| node.child("offset")).is_some() {
+                if self.tokito_document().is_none() {
+                    return Err(EngineError::new("explicit drill offsets are unsupported"));
+                }
+                center = source_local_to_board(
+                    drill.offset_mm.ok_or_else(invalid)?,
+                    center,
+                    pad_angle.ok_or_else(invalid)?,
+                )
+                .ok_or_else(invalid)?;
             }
-            let center = pad.board_position_mm.ok_or_else(invalid)?;
             let (w, h) = match drill.shape.as_str() {
                 "circle" => {
                     let d = drill.diameter_mm.ok_or_else(invalid)?;
@@ -87,11 +94,18 @@ impl PhysicalBoardDocument {
                 });
             } else {
                 let d = (w - h).abs() / 2.;
-                let angle = pad
-                    .source_local_pose
-                    .effective_rotation_deg()
-                    .ok_or_else(invalid)?
-                    + if h > w { 90. } else { 0. };
+                let relative = match self
+                    .tokito_document()
+                    .and(source)
+                    .and_then(|node| node.child("tokito_rotation"))
+                {
+                    Some(rotation) => {
+                        crate::parse_number(rotation.value_at(1)).ok_or_else(invalid)?
+                    }
+                    None => 0.0,
+                };
+                let angle =
+                    pad_angle.ok_or_else(invalid)? + relative + if h > w { 90. } else { 0. };
                 let point = |x, y| {
                     source_local_to_board(Point2 { x, y }, center, angle).ok_or_else(invalid)
                 };
@@ -176,6 +190,15 @@ mod tests {
         })
         .unwrap();
     }
+    #[test]
+    fn imported_drill_offsets_remain_unsupported() {
+        let b = board(
+            r#"(footprint "P" (layer "F.Cu")(at 10 6)
+            (pad "1" thru_hole circle (at 0 0)(size 3 3)(drill 1 (offset 0.25 0))(layers "*.Cu")))"#,
+        );
+        assert!(b.with_through_drills().is_err());
+    }
+
     #[test]
     fn boundary_breakout_and_nested_holes_are_refused() {
         let via = |x, d| format!(r#"(via (at {x} 3)(size 3)(drill {d})(layers "F.Cu" "B.Cu"))"#);

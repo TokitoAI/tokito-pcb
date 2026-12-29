@@ -39,6 +39,18 @@ fn read_text(path: &Path, limit: usize) -> Result<String, CliError> {
 
 pub(super) fn load_input(path: &Path) -> Result<Board, CliError> {
     if path.is_dir() {
+        // Never bypass package verification by adding a board next to a manifest.
+        let board = path.join("pcb_document.json");
+        if !path
+            .join("manifest.json")
+            .try_exists()
+            .map_err(|e| CliError::new(e.to_string()))?
+            && board.is_file()
+        {
+            reject_link(path)?;
+            reject_link(&board)?;
+            return load_board(board);
+        }
         load_package(path)
     } else {
         load_board(path)
