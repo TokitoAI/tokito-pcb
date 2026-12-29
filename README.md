@@ -13,6 +13,8 @@ The engine runs without an editor, browser or account.
 
 *The [Blink example](https://github.com/TokitoAI/tokito-pcb/tree/main/examples/blink) exported as GLB and lit in Blender. The board and all eight component placements come from the supplied files. The camera, lights and backdrop belong to the render.*
 
+[Download the exported Blink model (GLB, 1.1 MiB)](https://github.com/TokitoAI/tokito-pcb/releases/download/v0.1.0/blink.glb)
+
 ## Use the engine
 
 ```sh
@@ -86,7 +88,8 @@ source provenance and JSON reports.
   It preserves source syntax alongside the supported engineering fields. Check
   diagnostics before relying on a particular feature.
 - The assembled GLB combines an extruded outline with supported component meshes
-  and surface artwork. Supported artwork includes undrilled pad shapes, straight
+  and surface artwork. Use `board.with_through_drills()?` before export to cut
+  supported through-holes and slots into the shell. Supported artwork includes undrilled pad shapes, straight
   traces and selected silk graphics. Fine mask expansion, complete copper pours,
   blind-via depths and arbitrary text are outside this projection.
 - Automatic assembly uses a subset of VRML. STEP meshes require explicit
