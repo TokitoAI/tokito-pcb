@@ -938,7 +938,7 @@ fn print_command_help(path: &[String], style: cli_presentation::Style) -> Result
             "USAGE: tokito-cli model inspect <FILE.wrl|vrml> --units millimetres|kicad-wrl [--json]\nInspects the bounded VRML97 Group/Transform/scene DEF/USE and triangle-mesh profile."
         ),
         ["export"] => println!(
-            "USAGE: tokito-cli [pcb] export <COMMAND>\nCOMMANDS:\n  svg          Partial physical-scale drawing of supported source geometry\n  glb          Board shell or bounded local VRML component assembly\n  pos          KiCad-reference manufacturing-position CSV/ASCII subset\n  placements   Raw source-coordinate component inventory CSV\nEXAMPLE: tokito-cli pcb export glb --help"
+            "USAGE: tokito-cli [pcb] export <COMMAND>\nCOMMANDS:\n  svg          Partial physical-scale drawing of supported source geometry\n  glb          Board shell or bounded local VRML component assembly\n  pos          Manufacturing-position CSV/ASCII subset\n  placements   Raw source-coordinate component inventory CSV\nEXAMPLE: tokito-cli pcb export glb --help"
         ),
         ["export", "placements"] => println!(
             "USAGE: tokito-cli export placements <BOARD.kicad_pcb> --output <FILE.csv>\nWrites source-frame component placement and identity rows."

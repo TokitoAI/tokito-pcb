@@ -93,6 +93,7 @@ struct Footprint {
 #[derive(Debug)]
 pub struct PhysicalBoardDocument {
     source: PathBuf,
+    file_backed: bool,
     source_bytes: usize,
     source_sha256: String,
     version: u64,
@@ -594,7 +595,7 @@ impl PhysicalBoardDocument {
 pub fn load_board(path: impl AsRef<Path>) -> Result<PhysicalBoardDocument, EngineError> {
     read_board_file(path.as_ref())
 }
-/// Import a KiCad PCB or verify/reimport a fixed-layout v0.1 Tokito package.
+/// Load a board file or verify/reimport a fixed-layout v0.1 Tokito package.
 pub fn load_board_input(path: impl AsRef<Path>) -> Result<PhysicalBoardDocument, EngineError> {
     package_input::load_input(path.as_ref())
 }
@@ -951,10 +952,10 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
             path.display()
         ))
     })?;
-    parse_board_source(path, &bytes)
+    parse_board_source(path, &bytes, true)
 }
 
-/// Parse a KiCad PCB from memory without reading any files.
+/// Parse a PCB from memory without reading any files.
 ///
 /// The document has a synthetic source name. Supply an explicit resolver for
 /// models. Use [load_board] for source-backed package creation.
@@ -966,10 +967,10 @@ fn read_board_file(path: &Path) -> Result<Board, CliError> {
 /// # Ok::<(), tokito_pcb::EngineError>(())
 /// ```
 pub fn parse_board(bytes: &[u8]) -> Result<PhysicalBoardDocument, EngineError> {
-    parse_board_source(Path::new("memory.kicad_pcb"), bytes)
+    parse_board_source(Path::new("memory.kicad_pcb"), bytes, false)
 }
 
-fn parse_board_source(path: &Path, bytes: &[u8]) -> Result<Board, EngineError> {
+fn parse_board_source(path: &Path, bytes: &[u8], file_backed: bool) -> Result<Board, EngineError> {
     if bytes.starts_with(b"version https://git-lfs.github.com/spec/v1") {
         return Err(CliError::new(format!(
             "PCB input is a Git LFS pointer, not materialized board data: {}. Supply the actual .kicad_pcb payload (materialize this asset in its source checkout, or use an existing payload whose SHA-256 matches the pointer). No files were fetched or changed.",
@@ -1090,6 +1091,7 @@ fn parse_board_source(path: &Path, bytes: &[u8]) -> Result<Board, EngineError> {
     outline.discard_invalid_geometry();
     Ok(Board {
         source: path.to_path_buf(),
+        file_backed,
         source_bytes: bytes.len(),
         source_sha256: sha256_hex(bytes),
         version,
@@ -1550,6 +1552,11 @@ fn package_manifest(board: &Board, inspection: &str, placements: &str) -> String
 }
 
 fn package_build(board: &Board, output: &Path) -> Result<(), CliError> {
+    if !board.file_backed {
+        return Err(EngineError::new(
+            "package creation needs a file-backed board loaded with load_board",
+        ));
+    }
     if output.exists() {
         return Err(CliError::new(format!(
             "package output already exists; choose another path: {}",

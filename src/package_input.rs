@@ -74,7 +74,7 @@ pub(super) fn load_package(root: &Path) -> Result<Board, CliError> {
             "Tokito v0.1 package paths must match the fixed package layout",
         ));
     }
-    let board = load_board(&root.join("source/board.kicad_pcb"))?;
+    let board = load_board(root.join("source/board.kicad_pcb"))?;
     if board.source_bytes > MAX_INPUT_BYTES {
         return Err(CliError::new("package source exceeds its byte limit"));
     }

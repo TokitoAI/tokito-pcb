@@ -2126,14 +2126,14 @@ mod tests {
     #[test]
     fn shell_split_preserves_triangle_count_winding_and_dimensions() {
         let b = board(&rect(0.0, 0.0, 10.0, 20.0, "outer"), "");
-        let rings = polygonize_outline(&b.outline()).unwrap();
-        let triangulation = triangulate(&rings, &b.outline()).unwrap();
+        let rings = polygonize_outline(b.outline()).unwrap();
+        let triangulation = triangulate(&rings, b.outline()).unwrap();
         let shell = extrude_shell(
             &rings,
             &triangulation.points,
             &triangulation.triangles,
             1.6,
-            &b.outline(),
+            b.outline(),
         )
         .unwrap();
         let shell_triangles = shell.positions.len() / 9;
