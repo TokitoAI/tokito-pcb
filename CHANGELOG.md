@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+Read native Tokito Desktop PCB documents and resolve their local WRL and STEP
+models by digest. Applications matching source frames and resolution statuses
+exhaustively should handle `TokitoBoardYDown` and `DigestMismatch`. The GLB
+generator label now reads Tokito PCB.
+
 ## 0.1.1
 
 Fresh Rust projects now resolve a shared IFC parser for STEP imports. Both

@@ -17,6 +17,8 @@ pub struct Point {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Drill {
+    /// Clockwise slot angle relative to the pad, about the drill centre.
+    pub rotation_deg: f64,
     pub width_mm: f64,
     pub height_mm: f64,
     pub offset: Point,
@@ -543,7 +545,7 @@ fn graphic_item(
     })
 }
 
-fn drill_geometry(node: &Sexp) -> Option<Drill> {
+fn drill_geometry(node: &Sexp, native: bool) -> Option<Drill> {
     let drill = node.child("drill")?;
     let numbers = drill
         .items()?
@@ -564,6 +566,11 @@ fn drill_geometry(node: &Sexp) -> Option<Drill> {
         Point { x: 0.0, y: 0.0 }
     };
     Some(Drill {
+        rotation_deg: if native {
+            -number(drill, "tokito_rotation", 1).unwrap_or(0.)
+        } else {
+            0.
+        },
         width_mm,
         height_mm,
         offset,
@@ -571,6 +578,7 @@ fn drill_geometry(node: &Sexp) -> Option<Drill> {
 }
 
 fn pad_item(
+    native: bool,
     node: &Sexp,
     pose: Pose,
     footprint: &Footprint,
@@ -599,7 +607,7 @@ fn pad_item(
         return None;
     }
     let drill = if node.child("drill").is_some() {
-        match drill_geometry(node) {
+        match drill_geometry(node, native) {
             Some(drill) => Some(drill),
             None => {
                 add_diagnostic(
@@ -861,7 +869,13 @@ pub(super) fn parse_geometry(
         for child in children.values().copied() {
             match child.head() {
                 Some("pad") => {
-                    if let Some(parsed) = pad_item(child, pose, footprint, &mut geometry) {
+                    if let Some(parsed) = pad_item(
+                        document.head() == Some("tokito_pcb"),
+                        child,
+                        pose,
+                        footprint,
+                        &mut geometry,
+                    ) {
                         add_footprint_item(&mut geometry, parsed, footprint);
                     } else {
                         add_diagnostic(
@@ -1478,7 +1492,17 @@ fn render_item(item: &Item, layer: &str, bottom: bool, physical: bool) -> Result
                 _ => writeln!(svg, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{color}\"/>", fmt_num(x), fmt_num(y), fmt_num(*size_x_mm), fmt_num(*size_y_mm)).unwrap(),
             }
             if let Some(drill) = drill {
-                writeln!(svg, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"white\" data-drill-mm=\"{} {}\" data-drill-offset-mm=\"{} {}\"/>", fmt_num(at.x + drill.offset.x - drill.width_mm / 2.0), fmt_num(at.y + drill.offset.y - drill.height_mm / 2.0), fmt_num(drill.width_mm), fmt_num(drill.height_mm), fmt_num(drill.width_mm.min(drill.height_mm) / 2.0), fmt_num(drill.width_mm), fmt_num(drill.height_mm), fmt_num(drill.offset.x), fmt_num(drill.offset.y)).unwrap();
+                let rotation = if drill.rotation_deg == 0.0 {
+                    String::new()
+                } else {
+                    format!(
+                        r#" transform="rotate({} {} {})""#,
+                        fmt_num(drill.rotation_deg),
+                        fmt_num(at.x + drill.offset.x),
+                        fmt_num(at.y + drill.offset.y)
+                    )
+                };
+                writeln!(svg, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"white\" data-drill-mm=\"{} {}\" data-drill-offset-mm=\"{} {}\"{rotation}/>", fmt_num(at.x + drill.offset.x - drill.width_mm / 2.0), fmt_num(at.y + drill.offset.y - drill.height_mm / 2.0), fmt_num(drill.width_mm), fmt_num(drill.height_mm), fmt_num(drill.width_mm.min(drill.height_mm) / 2.0), fmt_num(drill.width_mm), fmt_num(drill.height_mm), fmt_num(drill.offset.x), fmt_num(drill.offset.y)).unwrap();
             }
             svg.push_str("</g>\n");
         }

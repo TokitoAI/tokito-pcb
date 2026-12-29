@@ -856,7 +856,7 @@ fn print_command_help(path: &[String], style: cli_presentation::Style) -> Result
             "USAGE: tokito-cli project verify <BUNDLE_DIRECTORY> [--json]\nRechecks bundle paths, payload digests and the imported source board identity. Integrity verification does not qualify model geometry, App compatibility, or AR registration."
         ),
         ["inspect"] => println!(
-            "USAGE: tokito-cli inspect <BOARD.kicad_pcb|TOKITO_PACKAGE_DIRECTORY> [--json]\nReads supported board metadata, inventory and import diagnostics."
+            "USAGE: tokito-cli inspect <BOARD|TOKITO_PACKAGE_DIRECTORY> [--json]\nReads supported board metadata, inventory and import diagnostics."
         ),
         ["bom"] | ["bom", "reconcile"] => println!(
             "USAGE: tokito-cli bom reconcile <BOARD|PACKAGE> --bom <FILE> --format nxp-json|esp32-csv [--json]\nJoins exact source references and reports identity/population conflicts; model geometry, placement and board revision remain unverified."
@@ -950,7 +950,7 @@ fn print_command_help(path: &[String], style: cli_presentation::Style) -> Result
             "USAGE: tokito-cli export svg <BOARD|PACKAGE> --output <FILE.svg> [--side top|bottom] [--layers LAYER,...] [--hide-DNP-footprints-on-fab-layers]\nWrites a partial SVG view from supported board geometry. The DNP option hides only DNP footprint text and graphics on F.Fab/B.Fab; it does not remove pads or affect other layers."
         ),
         ["export", "glb"] => println!(
-            "USAGE: tokito-cli export glb <BOARD|PACKAGE> --output <FILE.glb> [--assemble-wrl --project-root <DIR> [--library-root <DIR>] [--model-var NAME=DIR] [--component-filter <PATTERN[,PATTERN...]>] [--no-dnp] [--no-unspecified] | --model-assignments <FILE.json> --project-root <DIR>] [--outline-chaining-tolerance 0.000001|0.001|0.01] [--allow-partial] [--json-report]\nExports a validated board shell. --assemble-wrl emits the bounded supported VRML97 subset (.wrl/.vrml). --component-filter applies case-sensitive comma-separated reference patterns; `*` matches any sequence and `?` one Unicode scalar in Tokito. Empty filter means unfiltered and a no-match filter emits only the board shell. --no-dnp filters only footprints carrying the native KiCad (attr dnp) marker, by unique UUID; a custom (property \"DNP\" \"yes\") does not trigger this filter. --no-unspecified excludes footprints with neither native smd nor through_hole type; pads, names and model availability never infer this type. All filters act before model resolution and report selected/excluded coverage; pathological matching work is refused. Selected unresolved models still require --allow-partial. Filters apply only to VRML-to-GLB assembly. --model-assignments emits explicitly assigned VRML or bounded STEP mesh candidates and always requires --allow-partial; component filters, --no-dnp and --no-unspecified are unsupported in that mode and in shell-only mode. Native-reference/general STEP or B-rep import and STEP board export, general VRML, glTF/GLB model import and phone import are unsupported."
+            "USAGE: tokito-cli export glb <BOARD|PACKAGE> --output <FILE.glb> [--assemble-wrl --project-root <DIR> [--library-root <DIR>] [--model-var NAME=DIR] [--component-filter <PATTERN[,PATTERN...]>] [--no-dnp] [--no-unspecified] | --model-assignments <FILE.json> --project-root <DIR>] [--outline-chaining-tolerance 0.000001|0.001|0.01] [--allow-partial] [--json-report]\nExports a validated board shell. --assemble-wrl assembles supported VRML and native Desktop STEP models. --component-filter applies case-sensitive comma-separated reference patterns; `*` matches any sequence and `?` one Unicode scalar in Tokito. Empty filter means unfiltered and a no-match filter emits only the board shell. --no-dnp filters only footprints carrying the native KiCad (attr dnp) marker, by unique UUID; a custom (property \"DNP\" \"yes\") does not trigger this filter. --no-unspecified excludes footprints with neither native smd nor through_hole type; pads, names and model availability never infer this type. All filters act before model resolution and report selected/excluded coverage; pathological matching work is refused. Selected unresolved models still require --allow-partial. Filters apply only to VRML-to-GLB assembly. --model-assignments emits explicitly assigned VRML or bounded STEP mesh candidates and always requires --allow-partial; component filters, --no-dnp and --no-unspecified are unsupported in that mode and in shell-only mode. Native-reference/general STEP or B-rep import and STEP board export, general VRML, glTF/GLB model import and phone import are unsupported."
         ),
         ["package"] => println!(
             "USAGE: tokito-cli package <COMMAND>\nCOMMANDS:\n  build    Create a new v0.1 source-and-inventory package\n  verify   Verify paths, identities and payload integrity\nEXAMPLE: tokito-cli package build --help\nThis package is not admitted by the phone importer."
@@ -1031,8 +1031,8 @@ fn print_pcb_help(style: cli_presentation::Style) {
 
     println!(
         "Tokito CLI PCB\n\
-         Existing physical-board operations. Input must be a routed .kicad_pcb\n\
-         file or a validated Tokito source-and-inventory package.\n\
+         Tokito PCB reads Desktop pcb_document.json, .kicad_pcb\n\
+         files or a validated Tokito source-and-inventory package.\n\
          \n\
          USAGE:\n\
          \ttokito-cli pcb inspect <BOARD|PACKAGE> [--json]\n\

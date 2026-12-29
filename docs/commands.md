@@ -8,6 +8,14 @@ tokito-cli version
 tokito-cli help pcb export glb
 ```
 
+For an extracted Tokito Desktop project, use the folder containing the PCB JSON
+as the project root. The final command permits absent models and reports coverage.
+
+```sh
+tokito-cli pcb inspect pcb_document.json --json
+tokito-cli pcb export glb pcb_document.json --assemble-wrl --project-root "$PWD" --allow-partial --output assembly.glb
+```
+
 Run the board examples from the directory containing `examples/`. If you have a
 different checkout or board, set these paths to your local inputs. Use fresh output
 paths when rerunning commands that create files or directories.

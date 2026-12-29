@@ -1,8 +1,8 @@
 # Building with Tokito PCB
 
-This guide explains how to embed the standalone offline Rust engine crate `tokito-pcb` (`0.1.1`, imported as `tokito_pcb`) inside a Rust UI or 3D renderer.
+This guide explains how to embed the standalone offline Rust engine crate `tokito-pcb` (`0.2.0`, imported as `tokito_pcb`) inside a Rust UI or 3D renderer.
 
-Tokito PCB parses `.kicad_pcb` files and verified v0.1 Tokito board packages purely in Rust offline. It exposes typed engineering records, 2D render primitives, validated physical board outlines, explicit local/embedded 3D model resolution, placement math, and self-contained GLB export with explicit coverage accounting.
+Tokito PCB reads native Desktop boards, `.kicad_pcb` files and verified v0.1 Tokito board packages purely in Rust offline. It exposes typed engineering records, 2D render primitives, validated physical board outlines, explicit local/embedded 3D model resolution, placement math, and self-contained GLB export with explicit coverage accounting.
 
 ## Crate dependency and entry points
 
@@ -10,16 +10,44 @@ Add `tokito-pcb` to `Cargo.toml` (MSRV `1.95`, Rust edition `2024`):
 
 ```toml
 [dependencies]
-tokito-pcb = { version = "0.1.1", default-features = false }
+tokito-pcb = { version = "0.2.0", default-features = false }
 ```
 
 Library entry points at the crate root (`tokito_pcb`):
 
 - `parse_board(bytes)` imports an in-memory board without a filesystem read.
-- `load_board(path)` imports a single `.kicad_pcb` file.
-- `load_board_input(path)` accepts either a `.kicad_pcb` file or a v0.1 Tokito package directory (verified before import).
+- `load_board(path)` reads `pcb_document.json` or a `.kicad_pcb` file.
+- `load_board_input(path)` accepts either file, an extracted Desktop project directory or a v0.1 Tokito package directory (verified before import).
 - `verify_package(path)` validates and imports a v0.1 Tokito package directory.
 - `project_intake::inspect_project(root, selected_filename)` and `project_intake::inspect_project_with_sha256(root, selected_filename, expected_sha256)` perform bounded read-only discovery of immediate top-level `.kicad_pcb` (and `.kicad_sch` inventory) files in a project directory without modifying files.
+
+## Native Desktop projects
+
+Extract the project first. Point the resolver at the folder containing
+`pcb_document.json` and `pcb_models_v1/`. A model identifier is a content
+digest. The resolver checks the hash before decoding a `.mm.wrl`,
+`.deciinch.wrl` or `.step` file. Missing or ambiguous models appear in coverage.
+
+```rust
+use tokito_pcb::{EngineError, GlbExportOptions, load_board};
+use tokito_pcb::model_resolver::{ModelResolver, ModelResolverConfig};
+use std::path::Path;
+
+fn desktop_scene(root: &Path) -> Result<Vec<u8>, EngineError> {
+    let root = root.canonicalize().map_err(|e| EngineError::new(e.to_string()))?;
+    let board = load_board(root.join("pcb_document.json"))?;
+    let resolver = ModelResolver::new(ModelResolverConfig::new(&root))?;
+    let scene = board.export_glb_with_models(&resolver, GlbExportOptions::default())?;
+    Ok(scene.bytes)
+}
+```
+
+The native reader is a read-only projection. It preserves JSON values in
+`tokito_document()`, including unplaced components, rules and assembly data.
+The normalized tree behind `source_node()` uses millimetres. Source hashes
+cover the original bytes. Zone boundaries are available without Desktop's
+derived copper fill. Check diagnostics for unsupported artwork and pad shapes.
+The v0.1 package writer only takes KiCad source files.
 
 ## Engineering data, 2D projection, and raw source
 
@@ -27,12 +55,12 @@ A loaded `PhysicalBoardDocument` separates four distinct views of the board so a
 
 | Accessor on `PhysicalBoardDocument` | Return type | Purpose |
 | --- | --- | --- |
-| `source()` | `SourceMetadata<'_>` | Path, byte length, SHA-256 digest, KiCad `format_version`, `PhysicalUnits::Millimetres`, and `SourceCoordinateFrame::KiCadBoardYDown`. |
+| `source()` | `SourceMetadata<'_>` | Path, byte length, SHA-256 digest, native schema or KiCad `format_version`, `PhysicalUnits::Millimetres`, and the corresponding Y-down coordinate frame. |
 | `thickness_mm()` | `Option<f64>` | Declared board thickness from `(general (thickness ...))`, if finite. |
 | `engineering()` | `&document::EngineeringData` | Authoritative source-semantic records (`layers`, `stackup`, `nets`, `components`, `pads`, `track_segments`, `track_arcs`, `vias`, `zones`, `graphics`, `models`, `embedded_files`, `diagnostics`). |
 | `geometry()` | `&Geometry` | 2D board-space render projection (`items()`, `outline_bounds()`, `outline_closed()`, `diagnostics()`). Pad and text angles use SVG display sign rather than raw source angles. |
 | `outline()` | `&topology::OutlineReport` | Analytic `Edge.Cuts` contour validation (`primitives`, `contours`, `bounds`, `diagnostics`, `join_tolerance_mm`, `is_valid()`). |
-| `source_syntax()` / `source_node(&locator)` | `&SourceNode` / `Option<&SourceNode>` | Full parsed S-expression tree for recovering fields outside the typed subset. |
+| `source_syntax()` / `source_node(&locator)` | `&SourceNode` / `Option<&SourceNode>` | Normalized projection for native boards or parsed S-expression tree for recovering fields outside the typed subset. |
 
 Key engineering-data semantics to respect in UI code:
 
@@ -116,7 +144,7 @@ fn inspect_board(path: &Path) -> Result<(), EngineError> {
 
 ### Source board frame (2D engineering data)
 
-All coordinates in `EngineeringData` and `OutlineReport` are **millimetres** in `SourceCoordinateFrame::KiCadBoardYDown` (+X right, +Y down). Positive `OutlineContour::signed_area_mm2` is clockwise in this Y-down frame.
+All coordinates in `EngineeringData` and `OutlineReport` are **millimetres** in `TokitoBoardYDown` or `KiCadBoardYDown` (+X right, +Y down). Positive `OutlineContour::signed_area_mm2` is clockwise in this Y-down frame.
 
 - **Footprint pose**: `SourcePose::effective_rotation_deg()` returns `Some(0.0)` when the KiCad `(at x y)` omitted an angle, and `None` when an explicit angle was malformed (`rotation_was_explicit == true`).
 - **Component-local to board**: `SourcePose::local_to_board(point)` (calling `document::source_local_to_board`) applies KiCad's serialized transform:
@@ -253,7 +281,7 @@ fn component_model_origin_in_glb_m(
 - Use `resolver.resolve_board_model(&board, model_ref)` (or `resolve_board_model_with_remaining_batch_bytes(&board, model_ref, remaining)`) rather than `resolver.resolve(model_ref)` whenever the board may contain `kicad-embed://` models. Calling `resolve` on an embedded URI returns `ModelResolutionStatus::EmbeddedContextRequired`.
 - `ResolvedModelAsset` exposes `format()` (`ModelAssetFormat::{Step, Wrl, Glb, Gltf}`), `origin()` (`ModelAssetOrigin::LocalFile` or `ModelAssetOrigin::EmbeddedBoard { board_sha256, name }`), `bytes()`, `sha256()`, and `local_path()` (for local UI/debugging only; `ModelResolution::shared_projection()` omits filesystem paths).
 
-Note that **resolution** captures verified bytes for STEP, WRL, GLB, and glTF, whereas **native assembly** (`model_assembly` and `export_glb_with_models*`) meshes only the bounded VRML97 (`.wrl`/`.vrml`) subset. STEP, GLB, and glTF references resolve cleanly through `ModelResolver` (so a host renderer can inspect their bytes or handle them directly), while remaining unresolved in `ModelAssembly` / `GlbCoverageReport` with status `unsupported_asset_format`.
+The resolver can return bytes for formats the assembler cannot mesh. Automatic assembly accepts the supported VRML97 subset and hash-verified STEP models from native Desktop projects. Other STEP files need explicit assignments. GLB and glTF references can be resolved as assets for your application, but the assembler reports them as `unsupported_asset_format`.
 
 ### 2. Filtering and assembling VRML meshes directly
 
@@ -604,7 +632,7 @@ fn export_glb_with_coverage_summary(
 
 `tokito_pcb` uses `EngineError` (implementing `Display` and `std::error::Error`) for fail-closed conditions, and keeps non-fatal source issues as structured diagnostics so UIs can still open and inspect imperfect boards:
 
-- **Hard import failures**: Input missing or wrong extension (`.kicad_pcb`), file larger than `256 MiB`, unmaterialized Git LFS pointer, invalid UTF-8 / S-expression syntax or token/node/depth limit (`5,000,000` tokens, `2,000,000` nodes, depth `512`), or KiCad format version outside the reviewed range `20211014..=20260206`.
+- **Hard import failures**: Input missing or wrong extension (expected `.json` or `.kicad_pcb`), file larger than `256 MiB`, unmaterialized Git LFS pointer, invalid UTF-8 / S-expression syntax or token/node/depth limit (`5,000,000` tokens, `2,000,000` nodes, depth `512`), or KiCad format version outside the reviewed range `20211014..=20260206`.
 - **Hard export failures**:
   - Invalid/open physical outline (`!board.outline().is_valid()`).
   - Missing, non-finite, non-positive, or `> 1000 mm` board thickness on GLB export.
@@ -624,7 +652,7 @@ Surface these boundaries explicitly in UI status and tooltips rather than assumi
 - **Partial engine declaration**: `board.geometry_complete()` and `GlbCoverageReport::whole_board_digital_twin_complete` are always `false`. No KiCad DRC, copper-pour solving, schematic-to-PCB synthesis, or board STEP export is performed.
 - **Board shell representation**: GLB board shells are `nominal_thickness_envelope` extrusions of validated `Edge.Cuts` contours (chord error `<= 0.01 mm`, f32 vertex position error `<= 1 µm`). Plated through-hole barrels, drill holes inside pads/vias, and 3D patterned copper/mask layers are not cut into or extruded on the shell mesh.
 - **GLB planar artwork subset**: Assembly GLBs add planar visualization geometry only for drill-less non-custom SMD pads (`rect`, `circle`, `oval`, `roundrect`), `F.Cu`/`B.Cu` `TrackSegment`s, and unfilled `F.SilkS`/`B.SilkS` lines, rectangles, and circles. Through-hole/NPTH pads, vias, `TrackArc`s, copper `Zone`s, filled silkscreen shapes, and silkscreen text are omitted from GLB artwork (though they remain available in `board.engineering()`, `board.geometry()`, and `board.svg(...)`).
-- **Native 3D model subset**: `export_glb_with_models*` and `model_assembly` support only bounded VRML97 (`#VRML V2.0 utf8`, `Group`/`Transform`/`DEF`/`USE`/`Shape`/`IndexedFaceSet` triangles and planar polygons, `Coordinate`/`Normal` `DEF`/`USE`, `creaseAngle`, `Material`). Textures, `Inline`, scripts, and general VRML nodes are rejected. Per-model bounded limits are `16 MiB`, `500,000` tokens, depth `16`, `10,000` shapes, `200,000` vertices, and `200,000` triangles; aggregate assembly geometry is capped at `250,000` triangles. Native STEP, GLB, and glTF model references are not meshed in this path.
+- **Native 3D model subset**: `export_glb_with_models*` and `model_assembly` support native Desktop STEP files and bounded VRML97 (`#VRML V2.0 utf8`, `Group`/`Transform`/`DEF`/`USE`/`Shape`/`IndexedFaceSet` triangles and planar polygons, `Coordinate`/`Normal` `DEF`/`USE`, `creaseAngle`, `Material`). Textures, `Inline`, scripts, and general VRML nodes are rejected. VRML limits per model are `16 MiB`, `500,000` tokens, depth `16`, `10,000` shapes, `200,000` vertices, and `200,000` triangles; aggregate assembly geometry is capped at `250,000` triangles. GLB and glTF component references are not meshed in this path.
 - **Assigned STEP candidate subset**: Bounded STEP meshing (`32 MiB`, `250,000` triangles per model, `128 MiB` aggregate assignment assets) is available only through `model_assignments` with `units: "step-declared"`. Missing/mixed STEP units and reader warnings fail closed. During GLB export, STEP triangles whose minimum altitude is `<= 2 µm` and collapse/invert under float32 quantization may be omitted, marking affected parts `solid = false` and reporting the count in `stepPrecisionDroppedTriangleCount` and `geometryDiagnostics`.
 - **Uninterpreted legacy/custom constructs**:
   - `ModelReference::legacy_at` (`(at (xyz ...))`) is retained in `EngineeringData` but rejected during VRML assembly (`ModelAssemblyStatus::LegacyAtUnsupported`) rather than guessing its units.
