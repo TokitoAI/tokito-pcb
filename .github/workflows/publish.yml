@@ -1,0 +1,57 @@
+name: Publish crates
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Packages to publish from main
+        required: true
+        type: choice
+        options:
+          - verify-only
+          - both
+          - tokito-pcb-io
+          - tokito-pcb
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'TokitoAI/tokito-pcb'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: cargo test --workspace --locked
+      - run: cargo test --locked -p tokito-pcb --no-default-features
+      - run: cargo package --workspace --locked
+
+  publish:
+    needs: verify
+    if: inputs.package != 'verify-only'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        id: auth
+      - name: Publish I/O first
+        if: inputs.package == 'both' || inputs.package == 'tokito-pcb-io'
+        run: cargo publish --locked -p tokito-pcb-io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      - name: Publish engine against registry I/O
+        if: inputs.package == 'both' || inputs.package == 'tokito-pcb'
+        run: cargo publish --locked -p tokito-pcb
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

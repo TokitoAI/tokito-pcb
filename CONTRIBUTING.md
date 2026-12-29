@@ -23,3 +23,17 @@ changes and migration steps in your pull request.
 Only contribute material you have permission to distribute under MIT. Remove
 local paths, lock files and identifying data from fixtures. The
 [code of conduct](CODE_OF_CONDUCT.md) applies to all discussions.
+
+## Publishing crates
+
+A crate owner registers the GitHub repository `TokitoAI/tokito-pcb`, workflow
+`publish.yml` and environment `crates-io` once for each package on crates.io.
+Keep the GitHub environment restricted to the `main` branch.
+
+After the version changes and lockfile land on main, run **Publish crates**
+from GitHub Actions on that branch. The default `verify-only` runs the tests
+and builds both packaged archives without requesting credentials. Choose
+`both` to publish I/O before the engine, or select a single changed crate.
+If I/O already published and the engine failed, retry only `tokito-pcb`.
+The publish job exchanges GitHub's identity for a temporary crates.io token.
+No repository secret or local Cargo login is required.
