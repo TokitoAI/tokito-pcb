@@ -1,0 +1,15 @@
+{"board_bytes":27285,"components":100,"export_ns":17571403,"glb_bytes":195924,"models_emitted":100,"parse_ns":1629219,"peak_rss_kib":7808,"run":1}
+{"board_bytes":270617,"components":1000,"export_ns":156922901,"glb_bytes":1925976,"models_emitted":1000,"parse_ns":23337235,"peak_rss_kib":35488,"run":1}
+{"board_bytes":2723929,"components":10000,"export_ns":1741300650,"glb_bytes":19333244,"models_emitted":10000,"parse_ns":168130331,"peak_rss_kib":311728,"run":1}
+{"board_bytes":27285,"components":100,"export_ns":12942630,"glb_bytes":195924,"models_emitted":100,"parse_ns":1512651,"peak_rss_kib":7976,"run":2}
+{"board_bytes":270617,"components":1000,"export_ns":142306750,"glb_bytes":1925976,"models_emitted":1000,"parse_ns":15473971,"peak_rss_kib":35608,"run":2}
+{"board_bytes":2723929,"components":10000,"export_ns":1685347664,"glb_bytes":19333244,"models_emitted":10000,"parse_ns":162805710,"peak_rss_kib":311792,"run":2}
+{"board_bytes":27285,"components":100,"export_ns":15444107,"glb_bytes":195924,"models_emitted":100,"parse_ns":1648877,"peak_rss_kib":7972,"run":3}
+{"board_bytes":270617,"components":1000,"export_ns":152930206,"glb_bytes":1925976,"models_emitted":1000,"parse_ns":15844050,"peak_rss_kib":35536,"run":3}
+{"board_bytes":2723929,"components":10000,"export_ns":1633749194,"glb_bytes":19333244,"models_emitted":10000,"parse_ns":173656792,"peak_rss_kib":311796,"run":3}
+{"board_bytes":27285,"components":100,"export_ns":13797824,"glb_bytes":195924,"models_emitted":100,"parse_ns":1468703,"peak_rss_kib":7868,"run":4}
+{"board_bytes":270617,"components":1000,"export_ns":140751987,"glb_bytes":1925976,"models_emitted":1000,"parse_ns":14642027,"peak_rss_kib":35644,"run":4}
+{"board_bytes":2723929,"components":10000,"export_ns":1642211244,"glb_bytes":19333244,"models_emitted":10000,"parse_ns":163635386,"peak_rss_kib":311752,"run":4}
+{"board_bytes":27285,"components":100,"export_ns":13564244,"glb_bytes":195924,"models_emitted":100,"parse_ns":1453591,"peak_rss_kib":8048,"run":5}
+{"board_bytes":270617,"components":1000,"export_ns":144793423,"glb_bytes":1925976,"models_emitted":1000,"parse_ns":14168969,"peak_rss_kib":35612,"run":5}
+{"board_bytes":2723929,"components":10000,"export_ns":1665120958,"glb_bytes":19333244,"models_emitted":10000,"parse_ns":165815718,"peak_rss_kib":311864,"run":5}

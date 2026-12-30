@@ -10,7 +10,7 @@ documentation = "https://docs.rs/tokito-pcb"
 readme = "README.md"
 keywords = ["pcb", "kicad", "eda", "glb", "electronics"]
 categories = ["science", "visualization", "command-line-utilities"]
-include = ["/src/**", "/tests/fixtures/**", "/tests/engine.rs", "/Cargo.toml", "/README.md", "/LICENSE", "/docs/integration.md", "/examples/assemble.rs", "/examples/blink/blink.kicad_pcb", "/examples/blink/models/*.wrl", "/CHANGELOG.md"]
+include = ["/src/**", "/tests/fixtures/**", "/tests/engine.rs", "/tests/compatibility.rs", "/Cargo.toml", "/README.md", "/LICENSE", "/docs/integration.md", "/examples/assemble.rs", "/examples/blink/blink.kicad_pcb", "/examples/blink/models/*.wrl", "/CHANGELOG.md"]
 
 [lib]
 name = "tokito_pcb"

@@ -118,6 +118,12 @@ source provenance and JSON reports.
   approval and verification of mechanical fit are separate tasks. Blink is an
   illustration of placement and export.
 
+## How we check geometry
+
+- [Compatibility fixtures](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/compatibility.md) cover five board format revisions. Compare placements, drill paths and board shells with independent KiCad exports.
+- [Geometry benchmarks](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/benchmarks.md) measure parsing, assembled GLB export and peak memory at 100, 1,000 and 10,000 components.
+- [Parser fuzzing](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/fuzzing.md) exercises board, native JSON, STEP and VRML inputs on pull requests and daily.
+
 ## Contributing
 
 See [development and checks](https://github.com/TokitoAI/tokito-pcb/blob/main/CONTRIBUTING.md)
