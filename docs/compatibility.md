@@ -18,7 +18,7 @@ target file format. Only KiCad CLI 10.0.8 was used to read and export them.
 | bypass-9 | 20241229 | Back-side roundrect SMD pads, short trace and ground via |
 | encoder-10 | 20260206 | Circular board, unplated shaft hole and three pins at 45° |
 
-Run `cargo test --test compatibility` without KiCad installed. The test checks
+Run `cargo test --no-default-features --features engine --test compatibility` without KiCad installed. The test checks
 the format and pad count, then compares footprint poses and physical drill
 geometry against the saved export facts. It requires a valid drilled outline.
 It does not check DRC, electrical completeness, copper artwork or whether
@@ -62,7 +62,7 @@ larger boards. Supply matching copies of `coldfire.kicad_pcb`,
 boards are not redistributed here.
 
 ```sh
-TOKITO_COMPAT_BOARDS=/path/to/boards cargo test --locked --test compatibility \
+TOKITO_COMPAT_BOARDS=/path/to/boards cargo test --locked --no-default-features --features engine --test compatibility \
   external_boards_match_kicad_placements -- --ignored
 ```
 

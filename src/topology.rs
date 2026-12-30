@@ -1,7 +1,7 @@
 //! Adapter from KiCad source records to the shared physical outline validator.
 
 use crate::document::{CoordinateFrame, EngineeringData, Graphic};
-pub use tokito_pcb_io::topology::*;
+pub use crate::io::topology::*;
 
 fn p(x: f64, y: f64) -> Point2 {
     Point2 { x, y }

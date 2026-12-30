@@ -1,6 +1,6 @@
 [package]
 name = "tokito-pcb"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Tokito PCB engine for parsing boards, inspecting geometry and exporting placements, SVG and 3D GLB assemblies"
@@ -10,20 +10,17 @@ documentation = "https://docs.rs/tokito-pcb"
 readme = "README.md"
 keywords = ["pcb", "kicad", "eda", "glb", "electronics"]
 categories = ["science", "visualization", "command-line-utilities"]
-include = ["/src/**", "/tests/fixtures/**", "/tests/engine.rs", "/tests/compatibility.rs", "/Cargo.toml", "/README.md", "/LICENSE", "/docs/integration.md", "/examples/assemble.rs", "/examples/blink/blink.kicad_pcb", "/examples/blink/models/*.wrl", "/CHANGELOG.md"]
+include = ["/src/**", "/tests/fixtures/**", "/tests/engine.rs", "/tests/compatibility.rs", "/Cargo.toml", "/README.md", "/LICENSE", "/docs/integration.md", "/docs/io.md", "/examples/geometry_bench.rs", "/examples/assemble.rs", "/examples/blink/blink.kicad_pcb", "/examples/blink/models/*.wrl", "/CHANGELOG.md"]
 
 [lib]
 name = "tokito_pcb"
 
-[workspace]
-members = ["crates/pcb-io"]
-resolver = "3"
-
 [features]
 default = ["cli"]
-cli = ["dep:gix"]
+engine = ["serde_json/float_roundtrip", "dep:gltf", "dep:ruzstd", "dep:libc"]
+cli = ["engine", "dep:gix"]
 # Enables a controlled fault hook used only by the local bundle cleanup E2E.
-e2e-test-hooks = []
+e2e-test-hooks = ["cli"]
 
 [[bin]]
 name = "tokito-cli"
@@ -31,14 +28,32 @@ required-features = ["cli"]
 path = "src/main.rs"
 
 [dependencies]
-tokito-pcb-io = { path = "crates/pcb-io", version = "0.1.2" }
+# Match the STEP reader’s IFC dependency so both use the same StepFile types.
+oxideav-ifc = { version = ">=0.0.3, <0.1", default-features = false }
+oxideav-step = { version = "=0.0.1", default-features = false }
 gix = { optional = true, version = "=0.91.0", default-features = false, features = ["sha1"] }
 earcut = "=0.4.11"
-gltf = { version = "=1.4.1", default-features = false }
+gltf = { optional = true, version = "=1.4.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-ruzstd = "=0.9.1"
+serde_json = "1.0.157"
+ruzstd = { version = "=0.9.1", optional = true }
 sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { version = "0.2", optional = true }
+
+[[test]]
+name = "engine"
+required-features = ["engine"]
+
+[[test]]
+name = "compatibility"
+required-features = ["engine"]
+
+[[example]]
+name = "assemble"
+required-features = ["engine"]
+
+[[example]]
+name = "geometry_bench"
+required-features = ["engine"]

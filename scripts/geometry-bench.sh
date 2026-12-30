@@ -13,7 +13,7 @@ if [[ ! -r /proc/self/status ]]; then
 fi
 
 target=${CARGO_TARGET_DIR:-target}
-cargo build --locked --release --no-default-features --example geometry_bench --target-dir "$target"
+cargo build --locked --release --no-default-features --features engine --example geometry_bench --target-dir "$target"
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 cat > "$root/body.wrl" <<'VRML'

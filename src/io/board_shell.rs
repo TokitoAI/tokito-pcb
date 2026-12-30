@@ -1,6 +1,6 @@
 //! Board shell geometry in metres, Y-up, centred on the physical board bounds.
-use crate::EngineError;
-use crate::topology::{Aabb, ContourRole, OutlineContour, OutlineReport, OutlineShape, Point2};
+use crate::io::EngineError;
+use crate::io::topology::{Aabb, ContourRole, OutlineContour, OutlineReport, OutlineShape, Point2};
 use std::f64::consts::{PI, TAU};
 
 const MM_TO_M: f64 = 0.001;

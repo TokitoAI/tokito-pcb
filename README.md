@@ -20,14 +20,13 @@ placed each component. Blender supplied the lighting, camera, and backdrop.*
 
 ## Quick start
 
-With Rust 1.95 or newer, create a small board inspector. Disabling default
-features keeps the optional command-line client and its Git dependencies out
-of your application.
+With Rust 1.95 or newer, create a small board inspector. Enable the `engine`
+feature for the full library without the command-line client.
 
 ```sh
 cargo new board-inspector
 cd board-inspector
-cargo add tokito-pcb --no-default-features
+cargo add tokito-pcb@0.3.0 --no-default-features --features engine
 ```
 
 Replace `src/main.rs` with the following program.
@@ -87,7 +86,13 @@ and rendering to your application.
 The [integration guide](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/integration.md)
 covers coordinate transforms, selection, parser limits, and error handling.
 For just the syntax tree, outline checks, shell extrusion, or model decoders,
-use [Tokito PCB I/O](https://docs.rs/tokito-pcb-io) directly or through `tokito_pcb::io`.
+use [`tokito_pcb::io`](https://docs.rs/tokito-pcb/latest/tokito_pcb/io/) with no features enabled.
+
+```sh
+cargo add tokito-pcb@0.3.0 --no-default-features
+```
+
+The default `cli` feature includes `engine`. All configurations expose `io`.
 
 ## Export Blink in 3D
 
@@ -98,7 +103,7 @@ the repository root. It refuses to overwrite an existing file.
 ```sh
 git clone https://github.com/TokitoAI/tokito-pcb.git
 cd tokito-pcb
-cargo run --locked --no-default-features --example assemble
+cargo run --locked --no-default-features --features engine --example assemble
 ```
 
 Open the GLB in your renderer. Coordinates are in metres, with a right-handed

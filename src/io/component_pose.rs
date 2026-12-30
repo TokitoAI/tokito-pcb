@@ -4,8 +4,8 @@
 //! pinned KiCad source; it does not parse STEP/WRL assets or invoke KiCad.
 //! Model-space input coordinates and every placement distance are millimetres.
 //! The caller must supply stackup-derived outer-copper Z planes explicitly.
-use crate::EngineError;
-use crate::model_mesh::{MeshMaterial, ModelMesh};
+use crate::io::EngineError;
+use crate::io::model_mesh::{MeshMaterial, ModelMesh};
 
 /// KiCad CLI STEP exporter clearance between a model origin and copper plane.
 pub const KICAD_STEP_BOARD_OFFSET_MM: f64 = 0.05;

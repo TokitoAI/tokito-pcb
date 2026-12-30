@@ -179,7 +179,7 @@ pub fn derive_without_zero_area_faces(
                     let begin = offset(face[0]);
                     let finish = offset(face[3]) + face[3].len();
                     local_spans.push((begin, finish));
-                    faces.push(json!({"rootShapeOrdinalInFaceSource":ordinal,"faceOrdinal":face_ordinal,"indices":ids,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::sha256_hex(&face_source[begin..finish]),"reason":"exact_decimal_zero_cross_product"}));
+                    faces.push(json!({"rootShapeOrdinalInFaceSource":ordinal,"faceOrdinal":face_ordinal,"indices":ids,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::io::sha256_hex(&face_source[begin..finish]),"reason":"exact_decimal_zero_cross_product"}));
                 } else {
                     retained += 1;
                 }
@@ -193,7 +193,7 @@ pub fn derive_without_zero_area_faces(
                 let begin = offset(shape[0]);
                 let finish = offset(shape.last().unwrap()) + 1;
                 spans.push((begin, finish));
-                emptied.push(json!({"rootShapeOrdinalInFaceSource":ordinal,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::sha256_hex(&face_source[begin..finish])}));
+                emptied.push(json!({"rootShapeOrdinalInFaceSource":ordinal,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::io::sha256_hex(&face_source[begin..finish])}));
             } else {
                 spans.extend(local_spans);
             }
@@ -212,7 +212,7 @@ pub fn derive_without_zero_area_faces(
     }
     derived.extend_from_slice(&face_source[begin..]);
     let mesh = parse_vrml_mesh(&derived, units, MeshLimits::default())?;
-    let report = json!({"schema":"tokito.vrml-zero-area-derivation.v1","sourceSha256":crate::sha256_hex(input),"derivedSha256":crate::sha256_hex(&derived),"faceSourceSha256":crate::sha256_hex(&face_source),"faceSpanCoordinateSystem":"byte offsets and zero-based root Shape ordinals in faceSourceSha256, after optional palette derivation","paletteDerivation":palette,"removedZeroAreaFaces":faces,"removedEmptyGeometryShapes":emptied,"removedByteSpans":spans,"retainedBytesUnchanged":true,"coordinateValuesModified":false,"meshTopologyModified":true,"surfaceFidelityVerified":false,"physicalFitVerified":false,"placementVerified":false,"cadSolidVerified":false,"derivedMeshParts":mesh.parts.len(),"derivedTriangles":mesh.parts.iter().map(|p|p.triangles.len()).sum::<usize>()});
+    let report = json!({"schema":"tokito.vrml-zero-area-derivation.v1","sourceSha256":crate::io::sha256_hex(input),"derivedSha256":crate::io::sha256_hex(&derived),"faceSourceSha256":crate::io::sha256_hex(&face_source),"faceSpanCoordinateSystem":"byte offsets and zero-based root Shape ordinals in faceSourceSha256, after optional palette derivation","paletteDerivation":palette,"removedZeroAreaFaces":faces,"removedEmptyGeometryShapes":emptied,"removedByteSpans":spans,"retainedBytesUnchanged":true,"coordinateValuesModified":false,"meshTopologyModified":true,"surfaceFidelityVerified":false,"physicalFitVerified":false,"placementVerified":false,"cadSolidVerified":false,"derivedMeshParts":mesh.parts.len(),"derivedTriangles":mesh.parts.iter().map(|p|p.triangles.len()).sum::<usize>()});
     Ok((derived, report))
 }
 

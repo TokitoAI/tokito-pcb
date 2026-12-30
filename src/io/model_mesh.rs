@@ -3,7 +3,7 @@
 //! Normal nodes and explicit vertex/face normals. External resources, STEP,
 //! textures, and general VRML evaluation are unsupported.
 //! Source coordinates require an explicit unit declaration; output is local millimetres.
-use crate::EngineError;
+use crate::io::EngineError;
 use earcut::Earcut;
 use std::collections::{BTreeMap, BTreeSet};
 mod zero_area;
@@ -563,7 +563,7 @@ fn palette_derivation(input: &[u8]) -> Result<(Vec<u8>, serde_json::Value), Engi
                 let begin = shape[0].as_ptr() as usize - text.as_ptr() as usize;
                 let finish = shape.last().unwrap().as_ptr() as usize - text.as_ptr() as usize + 1;
                 spans.push((begin, finish));
-                removals.push(serde_json::json!({"materialDef":shape[7],"sourceRootShapeOrdinal":shapes,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::sha256_hex(&input[begin..finish]),"useCount":0}));
+                removals.push(serde_json::json!({"materialDef":shape[7],"sourceRootShapeOrdinal":shapes,"startByte":begin,"endByteExclusive":finish,"removedBytesSha256":crate::io::sha256_hex(&input[begin..finish]),"useCount":0}));
             }
         }
         shapes += 1;
@@ -578,7 +578,7 @@ fn palette_derivation(input: &[u8]) -> Result<(Vec<u8>, serde_json::Value), Engi
         begin = *end;
     }
     derived.extend_from_slice(&input[begin..]);
-    let report = serde_json::json!({"schema":"tokito.vrml-unused-invalid-material-derivation.v1","sourceSha256":crate::sha256_hex(input),"derivedSha256":crate::sha256_hex(&derived),"sourceBytes":input.len(),"derivedBytes":derived.len(),"removedPaletteShapes":removals,"retainedBytesUnchanged":true,"geometryModified":false,"usedMaterialDefinitionsModified":false,"physicalFitVerified":false,"placementVerified":false,"cadSolidVerified":false});
+    let report = serde_json::json!({"schema":"tokito.vrml-unused-invalid-material-derivation.v1","sourceSha256":crate::io::sha256_hex(input),"derivedSha256":crate::io::sha256_hex(&derived),"sourceBytes":input.len(),"derivedBytes":derived.len(),"removedPaletteShapes":removals,"retainedBytesUnchanged":true,"geometryModified":false,"usedMaterialDefinitionsModified":false,"physicalFitVerified":false,"placementVerified":false,"cadSolidVerified":false});
     Ok((derived, report))
 }
 

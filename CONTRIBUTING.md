@@ -4,9 +4,11 @@ Use the Rust toolchain pinned in `rust-toolchain.toml`. Run these checks at the 
 
 ```sh
 cargo fmt --all --check
+rustfmt --edition 2024 --check src/engine.rs
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo test -p tokito-pcb --no-default-features --locked
+cargo test -p tokito-pcb --no-default-features --locked --features engine
 cargo doc --workspace --no-deps --locked
 ```
 
@@ -24,16 +26,15 @@ Only contribute material you have permission to distribute under MIT. Remove
 local paths, lock files and identifying data from fixtures. The
 [code of conduct](CODE_OF_CONDUCT.md) applies to all discussions.
 
-## Publishing crates
+## Publishing tokito-pcb
 
 A crate owner registers the GitHub repository `TokitoAI/tokito-pcb`, workflow
-`publish.yml` and environment `crates-io` once for each package on crates.io.
+`publish.yml` and environment `crates-io` for `tokito-pcb` on crates.io.
 Keep the GitHub environment restricted to the `main` branch.
 
-After the version changes and lockfile land on main, run **Publish crates**
+After the version changes and lockfile land on main, run **Publish tokito-pcb**
 from GitHub Actions on that branch. The default `verify-only` runs the tests
-and builds both packaged archives without requesting credentials. Choose
-`both` to publish I/O before the engine, or select a single changed crate.
-If I/O already published and the engine failed, retry only `tokito-pcb`.
+and builds the package without requesting credentials. Select `tokito-pcb`
+to publish the verified version.
 The publish job exchanges GitHub's identity for a temporary crates.io token.
 No repository secret or local Cargo login is required.

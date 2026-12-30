@@ -5,10 +5,10 @@
 //! fit, or physical qualification. Reader warnings and ambiguous units fail
 //! closed; supported output remains an unqualified visualization candidate.
 
-use crate::model_mesh::{
+use crate::io::model_mesh::{
     CancelCheck, MeshMaterial, ModelMesh, ModelMeshPart, ModelUnits, try_push,
 };
-use crate::{EngineError, step_unit_preflight};
+use crate::io::{EngineError, step_unit_preflight};
 use oxideav_ifc::{StepFile, StepLimits, Transform, parse_step_with_limits};
 use oxideav_step::{GeometryLimits, ReadOptions, Tolerance, model_from_file};
 use serde_json::Value;
@@ -631,7 +631,7 @@ fn repaired_triangles<'a>(
             }
             try_push(&mut face, triangles[i])?;
         }
-        let repaired = crate::step_planar_repair::repair(positions, &face).ok_or_else(|| {
+        let repaired = crate::io::step_planar_repair::repair(positions, &face).ok_or_else(|| {
             fail(format!(
                 "STEP geometry contains a degenerate triangle on face #{face_id} whose complete oriented boundary could not be preserved"
             ))
@@ -875,7 +875,7 @@ mod tests {
     use oxideav_ifc::Transform;
     use oxideav_step::Occurrence;
 
-    const TRIANGLE: &[u8] = include_bytes!("../tests/fixtures/declared-mm-triangle.step");
+    const TRIANGLE: &[u8] = include_bytes!("../../tests/fixtures/declared-mm-triangle.step");
 
     fn fixture_model() -> oxideav_step::StepModel {
         oxideav_step::read_step(TRIANGLE).expect("checked-in STEP fixture reads")
@@ -979,7 +979,7 @@ mod tests {
     #[test]
     #[ignore = "requires the exact local KiCad STEP files; set TOKITO_STEP_66_FIXTURE_ROOT"]
     fn source_pinned_catalog_breps_preserve_triangle_counts() {
-        use crate::component_pose::{
+        use crate::io::component_pose::{
             BoardModelPlacement, BoardSide, ModelTransformMm, place_board_model,
         };
         use sha2::{Digest, Sha256};
