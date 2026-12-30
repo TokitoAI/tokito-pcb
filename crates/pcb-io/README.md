@@ -1,8 +1,12 @@
 # Tokito PCB I/O
 
-Tokito’s Rust primitives for parsing board data, validating board
-contours, extruding shells and decoding supported VRML and STEP meshes.
-The library has no UI or graphics context requirement.
+Use Tokito PCB I/O to parse board S-expressions, check outlines and cutouts,
+extrude board shells, or decode VRML and STEP meshes. It runs without a
+window or graphics context and requires Rust 1.95 or newer.
+
+For native Tokito projects, typed components, model lookup, and assembled GLB
+export, start with [Tokito PCB](https://crates.io/crates/tokito-pcb). It also
+exposes this library as `tokito_pcb::io`.
 
 ```sh
 cargo add tokito-pcb-io
@@ -19,8 +23,6 @@ and `board_shell` for polygonization, triangulation and extrusion. The
 `model_mesh` and `step_geometry` modules expose bounded readers and separate
 local decoding paths with cooperative cancellation.
 
-For a typed board document, placement data, model resolution and assembled
-GLB export, start with [tokito-pcb](https://crates.io/crates/tokito-pcb).
 See the [API reference](https://docs.rs/tokito-pcb-io) and
 [MIT license](https://github.com/TokitoAI/tokito-pcb/blob/main/LICENSE).
 
@@ -36,19 +38,14 @@ use tokito_pcb_io::{ParseLimits, parse_document_with_atom_spans};
 
 let input = br#"(property "Reference" "R1")"#;
 let limits = ParseLimits { max_nodes: 8, ..Default::default() };
-let (_, atoms) = parse_document_with_atom_spans(input, limits)?;
+let (_, atoms) = parse_document_with_atom_spans(input, limits).unwrap();
 assert!(atoms[1].quoted);
 assert_eq!(&input[atoms[1].start..atoms[1].end], br#""Reference""#);
-# Ok::<(), tokito_pcb_io::ParseError>(())
 ```
 
 Spans use zero-based byte offsets with an exclusive end. Quoted spans
 include both delimiters. Use `parse_document_with_limits` to skip the span
 array. For rejected input, inspect `ParseError::code` and `byte_offset`.
 
-## Parser limits and diagnostics
-
-Version 0.1.2 requires Rust 1.95 or newer. Use `parse_document_with_atom_spans`
-when an importer needs the original quoting and byte range of each atom.
-Syntax errors include a code and a zero-based byte offset. Parser limits apply
-to S-expressions. Model decoding and native JSON have separate input policies.
+These limits apply to S-expressions. Native JSON and model readers enforce
+their own input policies.

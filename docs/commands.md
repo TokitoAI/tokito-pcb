@@ -1,6 +1,9 @@
 # Tokito PCB command reference
 
-Install the `tokito-pcb` Cargo package and run its `tokito-cli` binary.
+For shell scripts and one-off exports, install the `tokito-cli` binary from
+the `tokito-pcb` package. Rust applications can [call the library directly](integration.md).
+
+## Install and check the CLI
 
 ```sh
 cargo install tokito-pcb --locked
@@ -8,13 +11,19 @@ tokito-cli version
 tokito-cli help pcb export glb
 ```
 
-For an extracted Tokito Desktop project, use the folder containing the PCB JSON
-as the project root. The final command permits absent models and reports coverage.
+## Inspect a Tokito Desktop board
+
+Extract the project and change into the folder containing `pcb_document.json`
+and `pcb_models_v1/`. The export below allows missing models. Check the
+coverage report before using the scene, or remove `--allow-partial` to require
+complete model coverage.
 
 ```sh
 tokito-cli pcb inspect pcb_document.json --json
 tokito-cli pcb export glb pcb_document.json --assemble-wrl --project-root "$PWD" --allow-partial --output assembly.glb
 ```
+
+## Try the Blink example
 
 Run the board examples from the directory containing `examples/`. If you have a
 different checkout or board, set these paths to your local inputs. Use fresh output
