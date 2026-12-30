@@ -118,10 +118,19 @@ source provenance and JSON reports.
   approval and verification of mechanical fit are separate tasks. Blink is an
   illustration of placement and export.
 
+## Geometry performance
+
+![Median parse time, GLB export time and peak memory for 100, 1,000 and 10,000 components](https://raw.githubusercontent.com/TokitoAI/tokito-pcb/main/docs/images/geometry.svg)
+
+Each bar shows the median of five runs on one Linux CPU. Each chart has its own linear scale.
+The boards reuse one 12-triangle model and have no traces or pours. All 15 exports
+included every component. Peak memory covers the whole process through export.
+
+[See the measurements and reproduce the benchmark](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/benchmarks.md) · [Raw samples](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/geometry-samples.jsonl)
+
 ## How we check geometry
 
 - [Compatibility fixtures](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/compatibility.md) cover five board format revisions. Compare placements, drill paths and board shells with independent KiCad exports.
-- [Geometry benchmarks](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/benchmarks.md) measure parsing, assembled GLB export and peak memory at 100, 1,000 and 10,000 components.
 - [Parser fuzzing](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/fuzzing.md) exercises board, native JSON, STEP and VRML inputs on pull requests and daily.
 
 ## Contributing

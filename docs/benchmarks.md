@@ -44,3 +44,6 @@ performance threshold.
 All 15 exports contained every requested model. At 10,000 components,
 assembly and encoding took about ten times as long as parsing. Start there
 when profiling similar boards.
+
+To regenerate the README charts from the checked-in samples, run
+`scripts/geometry-chart.sh > docs/images/geometry.svg` with Bash, jq and awk.
