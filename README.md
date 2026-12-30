@@ -4,66 +4,96 @@
 [![API](https://docs.rs/tokito-pcb/badge.svg)](https://docs.rs/tokito-pcb)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/TokitoAI/tokito-pcb/blob/main/LICENSE)
 
-**A standalone Rust engine for building PCB tools.** Read native Tokito boards or import KiCad files. Inspect
-components and copper, draw a layer as SVG, or assemble a 3D scene for your own
-renderer. Everything runs locally. You choose the UI, graphics API and event loop.
-The engine runs without an editor, browser or account.
+**Tokito PCB is a Rust library for reading circuit boards and exporting 2D and 3D geometry.**
+Open a Tokito Desktop board or a KiCad file once, then use the same document to
+build a parts list, draw copper layers, or place components in a 3D scene.
+The engine runs offline, with no editor, account, or graphics context required.
+
+[Quick start](#quick-start) · [3D example](#export-blink-in-3d) · [Supported inputs](#supported-inputs) · [Benchmarks](#geometry-performance) · [Rust API](https://docs.rs/tokito-pcb)
 
 ![Angled render of Blink showing the timer, three LED packages, resistors, header, copper tracks and silkscreen](https://raw.githubusercontent.com/TokitoAI/tokito-pcb/main/docs/images/blink.png)
 
-*The [Blink example](https://github.com/TokitoAI/tokito-pcb/tree/main/examples/blink) exported as GLB and lit in Blender. The board and all eight component placements come from the supplied files. The camera, lights and backdrop belong to the render.*
+*Blink uses six local models for eight components. Tokito PCB exported the board and
+placed each component. Blender supplied the lighting, camera, and backdrop.*
 
-[Download the exported Blink model (GLB, 1.1 MiB)](https://github.com/TokitoAI/tokito-pcb/releases/download/v0.1.0/blink.glb)
+[Download Blink as GLB (1.1 MiB)](https://github.com/TokitoAI/tokito-pcb/releases/download/v0.1.0/blink.glb) · [Browse the board and models](https://github.com/TokitoAI/tokito-pcb/tree/main/examples/blink)
 
-## Jetson Orin Baseboard
+## Quick start
 
-![Jetson Orin carrier exported by Tokito PCB and rendered in Blender](https://raw.githubusercontent.com/TokitoAI/tokito-pcb/main/docs/images/orin.png)
-
-*This assembly started with a native Tokito Desktop board. Tokito PCB exported
-all 278 referenced component models. The other 399 footprints have no assigned
-model. Blender supplied the camera, lighting and background for both images.*
-
-[Board design by Antmicro](https://github.com/antmicro/jetson-orin-baseboard) · [Model credits, modifications and Apache 2.0 license](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/images/orin-NOTICE.txt)
-
-## Use the engine
-
-Use Rust 1.95 or newer. [Tokito PCB 0.2.1](https://crates.io/crates/tokito-pcb/0.2.1) includes [parser limits and diagnostics](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/integration.md#parser-controls-in-021) and an opt-in spreadsheet export. Use the default placement CSV for manufacturing.
+With Rust 1.95 or newer, create a small board inspector. Disabling default
+features keeps the optional command-line client and its Git dependencies out
+of your application.
 
 ```sh
+cargo new board-inspector
+cd board-inspector
 cargo add tokito-pcb --no-default-features
 ```
 
-```rust
-use tokito_pcb::{EngineError, parse_board};
+Replace `src/main.rs` with the following program.
 
-fn component_count(board_bytes: &[u8]) -> Result<usize, EngineError> {
-    let board = parse_board(board_bytes)?;
-    Ok(board.engineering().components.len())
+```rust
+use tokito_pcb::load_board_input;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let path = std::env::args_os().nth(1).ok_or("pass a board path")?;
+    let board = load_board_input(path)?;
+    let data = board.engineering();
+
+    println!(
+        "{} components, {} pads",
+        data.components.len(),
+        data.pads.len()
+    );
+    println!("Valid outline: {}", board.outline().is_valid());
+    Ok(())
 }
 ```
 
-For a Tokito project, extract the project archive and open `pcb_document.json`
-with `load_board(path)`. Keep the adjacent `pcb_models_v1/` directory for 3D
-assembly. You can also open a `.kicad_pcb` file with the same function. Both entry points return a
-`PhysicalBoardDocument`. Keep it in your application and use the same import for
-a parts panel, a layer canvas and a 3D scene.
+Run it with a board file or the directory containing an extracted Tokito board.
 
-| Goal | API |
+```sh
+cargo run -- /path/to/pcb_document.json
+cargo run -- /path/to/board.kicad_pcb
+```
+
+With the Blink board, you'll see 8 components, 24 pads, and a valid outline.
+If your application already has the board bytes, use `parse_board(bytes)` to
+get the same `PhysicalBoardDocument` without reading a file.
+
+## Supported inputs
+
+| Input | What to open | Where 3D models come from |
+| --- | --- | --- |
+| Tokito Desktop, schemas 1–12 | Extract the project and open the folder containing `pcb_document.json`. | Keep `pcb_models_v1/` beside the JSON. Tokito verifies each WRL or STEP file by its SHA-256 digest. |
+| KiCad, format dates `20211014`–`20260206` | Open the `.kicad_pcb` file. | Automatic assembly reads supported VRML models. Use explicit assignments for STEP files. |
+| Tokito board package v0.1 | Open the package directory. The engine verifies its contents before import. | Supply model roots or assignments separately. |
+
+The engine reads board data. It leaves project archives, schematic editing,
+and rendering to your application.
+
+## Build on the document
+
+| Task | Rust API |
 | --- | --- |
-| Inspect native fields and exact nanometre coordinates | `tokito_document()` returns the original JSON values |
-| Populate a parts list or net inspector | `engineering()` exposes components, pads, nets, tracks, arcs, vias, zones and diagnostics |
-| Link a selection back to source data | `source_node()` looks up the original node using its source locator |
-| Check the board boundary and cutouts | `outline()` returns topology and diagnostics |
-| Add supported through holes before exporting | `with_through_drills()?` checks and cuts through vias, circular pad drills and oval slots |
-| Draw a board or export placements | `svg()` and `placements_csv()` |
-| Import a 3D scene into a renderer | `export_glb_with_models()` returns GLB bytes and a coverage report |
-| Provide a reviewed model mapping | `export_glb_with_assignments()` accepts explicit assignments |
+| List components, nets, pads, tracks, vias, and zones | `board.engineering()` |
+| Inspect the original Tokito JSON, including nanometre coordinates | `board.tokito_document()` |
+| Trace a selected item to its source node | `board.source_node(locator)` |
+| Check boundary contours, cutouts, and diagnostics | `board.outline()` |
+| Draw selected layers | `board.svg(side, layers)` |
+| Export placements for software or spreadsheet review | `board.placements_csv()` or `board.placements_csv_for_spreadsheet()` |
+| Assemble a scene with local models or reviewed assignments | `export_glb_with_models` or `export_glb_with_assignments` |
 
-[Integration guide](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/integration.md) · [Rust API](https://docs.rs/tokito-pcb) · [Complete assembly example](https://github.com/TokitoAI/tokito-pcb/blob/main/examples/assemble.rs)
+The [integration guide](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/integration.md)
+covers coordinate transforms, selection, parser limits, and error handling.
+For just the syntax tree, outline checks, shell extrusion, or model decoders,
+use [Tokito PCB I/O](https://docs.rs/tokito-pcb-io) directly or through `tokito_pcb::io`.
 
-## Export the sample board
+## Export Blink in 3D
 
-From a checkout, run the Rust example with a current stable Rust toolchain.
+Run the [assembly example](https://github.com/TokitoAI/tokito-pcb/blob/main/examples/assemble.rs)
+from a fresh checkout. It uses the included models and writes `blink.glb` in
+the repository root. It refuses to overwrite an existing file.
 
 ```sh
 git clone https://github.com/TokitoAI/tokito-pcb.git
@@ -71,52 +101,47 @@ cd tokito-pcb
 cargo run --locked --no-default-features --example assemble
 ```
 
-This creates `blink.glb` in the current directory and refuses to overwrite an
-existing file. The [example](https://github.com/TokitoAI/tokito-pcb/blob/main/examples/assemble.rs)
-sets a local model search root, imports the PCB, resolves the six reusable VRML
-assets and checks the assembly before writing it. The GLB uses metres, a
-right-handed coordinate system and Y up. Read the coverage report before
-treating any component as present.
+Open the GLB in your renderer. Coordinates are in metres, with a right-handed
+frame and Y up. For your own boards, read the coverage report alongside the
+scene. It distinguishes missing model assignments from references that
+couldn't be resolved.
 
-## Pick a package
+### Jetson Orin Baseboard
 
-| Install | Use |
-| --- | --- |
-| `cargo add tokito-pcb --no-default-features` | High-level Rust library, imported as `tokito_pcb`. Omits the command-line frontend and Git dataset dependencies. |
-| `cargo add tokito-pcb-io` | [Tokito parsing, outline, extrusion and model decoding](https://docs.rs/tokito-pcb-io), imported as `tokito_pcb_io`. Also available via `tokito_pcb::io`. |
-| `cargo install tokito-pcb --locked` | Installs the optional command-line client named `tokito-cli`. The default `cli` feature enables it. |
+![Jetson Orin carrier exported by Tokito PCB and rendered in Blender](https://raw.githubusercontent.com/TokitoAI/tokito-pcb/main/docs/images/orin.png)
 
-For example, from the checkout after installing the client, inspect and draw Blink.
+*This native Tokito board has 677 footprints. All 278 referenced models
+appear in the export. The other 399 footprints have no model assigned.*
+
+[Board design by Antmicro](https://github.com/antmicro/jetson-orin-baseboard) · [Model credits, modifications and Apache 2.0 license](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/images/orin-NOTICE.txt)
+
+### What the export includes
+
+- **Board body.** The default shell follows the validated outline and cutouts.
+  Call `board.with_through_drills()?` before export to cut supported through
+  vias, round pad holes, and oval slots. Blind-via depths and plated barrels
+  are omitted.
+- **Surface detail.** The assembly includes supported undrilled pads, straight
+  traces, and selected silkscreen graphics. It omits complete copper fills,
+  mask expansion, and arbitrary text.
+- **Validation.** Check import diagnostics and model coverage before relying
+  on the result. Electrical rules, mechanical fit, and fabrication readiness
+  require separate checks.
+
+## Optional command-line tools
+
+The `tokito-pcb` package also ships a binary named `tokito-cli`. From the
+checkout, inspect Blink and export its top side as SVG.
 
 ```sh
+cargo install tokito-pcb --locked
 tokito-cli pcb inspect examples/blink/blink.kicad_pcb --json
 tokito-cli pcb export svg examples/blink/blink.kicad_pcb --side top --output blink.svg
 ```
 
-The [command reference](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/commands.md)
-covers model lookup, filtering, packages, footprint tools, BOM comparison,
-source provenance and JSON reports.
-
-## Fidelity and limits
-
-- Native import reads the PCB member of an extracted project, schemas 1–12.
-  Editing a Desktop project, reading schematics and unpacking ZIP files are
-  outside this API. The source-and-inventory package is a separate format.
-- The importer accepts KiCad PCB format dates from `20211014` through `20260206`.
-  It preserves source syntax alongside the supported engineering fields. Check
-  diagnostics before relying on a particular feature.
-- The assembled GLB combines an extruded outline with supported component meshes
-  and surface artwork. Use `board.with_through_drills()?` before export to cut
-  supported through-holes and slots into the shell. Supported artwork includes undrilled pad shapes, straight
-  traces and selected silk graphics. Fine mask expansion, complete copper pours,
-  blind-via depths and arbitrary text are outside this projection.
-- Desktop model files are matched by SHA-256 and carry their units in the
-  filename. Both WRL and STEP are supported. For imported KiCad boards,
-  automatic assembly supports a subset of VRML. STEP needs explicit assignments. Model paths resolve within roots you supply. Missing models are
-  reported, and partial exports require explicit permission where applicable.
-- A successful export describes geometry. Electrical checks, fabrication
-  approval and verification of mechanical fit are separate tasks. Blink is an
-  illustration of placement and export.
+See the [command reference](https://github.com/TokitoAI/tokito-pcb/blob/main/docs/commands.md)
+for model lookup, footprint tools, package verification, BOM comparisons,
+and JSON output.
 
 ## Geometry performance
 

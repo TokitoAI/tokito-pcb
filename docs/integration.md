@@ -1,19 +1,22 @@
 # Building with Tokito PCB
 
-This guide explains how to embed the standalone offline Rust engine crate `tokito-pcb` (`0.2.1`, imported as `tokito_pcb`) inside a Rust UI or 3D renderer.
+Load a board once and keep the resulting `PhysicalBoardDocument` in your
+application. Use its engineering records for the parts list, its drawing
+primitives for the canvas, and its GLB export for the 3D renderer. A selection
+in any view can point back to the same source component.
 
-Tokito PCB reads native Desktop boards, `.kicad_pcb` files and verified v0.1 Tokito board packages purely in Rust offline. It exposes typed engineering records, 2D render primitives, validated physical board outlines, explicit local/embedded 3D model resolution, placement math, and self-contained GLB export with explicit coverage accounting.
+[Open a Desktop project](#native-desktop-projects) · [Convert coordinates](#units-and-coordinate-transforms) · [Resolve models](#sourcing-components-and-3d-models) · [Check export coverage](#glb-export-and-model-coverage) · [Set parser limits](#parser-controls-in-021)
 
 ## Crate dependency and entry points
 
-Add `tokito-pcb` to `Cargo.toml` (MSRV `1.95`, Rust edition `2024`):
+Use Rust 1.95 or newer. Add the library to your project’s `Cargo.toml`.
 
 ```toml
 [dependencies]
 tokito-pcb = { version = "0.2.1", default-features = false }
 ```
 
-Library entry points at the crate root (`tokito_pcb`):
+Choose the entry point that matches your input.
 
 - `parse_board(bytes)` imports an in-memory board without a filesystem read.
 - `load_board(path)` reads `pcb_document.json` or a `.kicad_pcb` file.
@@ -647,13 +650,13 @@ fn export_glb_with_coverage_summary(
 
 ### Known omissions and scope boundaries
 
-Surface these boundaries explicitly in UI status and tooltips rather than assuming full CAD parity:
+Show users which features made it into the scene before they rely on a measurement.
 
 - **Partial engine declaration**: `board.geometry_complete()` and `GlbCoverageReport::whole_board_digital_twin_complete` are always `false`. No KiCad DRC, copper-pour solving, schematic-to-PCB synthesis, or board STEP export is performed.
-- **Board shell representation**: GLB board shells are `nominal_thickness_envelope` extrusions of validated `Edge.Cuts` contours (chord error `<= 0.01 mm`, f32 vertex position error `<= 1 µm`). Plated through-hole barrels, drill holes inside pads/vias, and 3D patterned copper/mask layers are not cut into or extruded on the shell mesh.
+- **Board shell.** The default shell extrudes the validated outline to the nominal board thickness (chord error ≤ 0.01 mm, f32 vertex position error ≤ 1 µm). Use [through-hole export](#through-holes-and-board-walls) to cut supported pad drills and vias. The mesh omits plated barrels and separate copper and mask thicknesses.
 - **GLB planar artwork subset**: Assembly GLBs add planar visualization geometry only for drill-less non-custom SMD pads (`rect`, `circle`, `oval`, `roundrect`), `F.Cu`/`B.Cu` `TrackSegment`s, and unfilled `F.SilkS`/`B.SilkS` lines, rectangles, and circles. Through-hole/NPTH pads, vias, `TrackArc`s, copper `Zone`s, filled silkscreen shapes, and silkscreen text are omitted from GLB artwork (though they remain available in `board.engineering()`, `board.geometry()`, and `board.svg(...)`).
 - **Native 3D model subset**: `export_glb_with_models*` and `model_assembly` support native Desktop STEP files and bounded VRML97 (`#VRML V2.0 utf8`, `Group`/`Transform`/`DEF`/`USE`/`Shape`/`IndexedFaceSet` triangles and planar polygons, `Coordinate`/`Normal` `DEF`/`USE`, `creaseAngle`, `Material`). Textures, `Inline`, scripts, and general VRML nodes are rejected. VRML limits per model are `16 MiB`, `500,000` tokens, depth `16`, `10,000` shapes, `200,000` vertices, and `200,000` triangles; aggregate assembly geometry is capped at `250,000` triangles. GLB and glTF component references are not meshed in this path.
-- **Assigned STEP candidate subset**: Bounded STEP meshing (`32 MiB`, `250,000` triangles per model, `128 MiB` aggregate assignment assets) is available only through `model_assignments` with `units: "step-declared"`. Missing/mixed STEP units and reader warnings fail closed. During GLB export, STEP triangles whose minimum altitude is `<= 2 µm` and collapse/invert under float32 quantization may be omitted, marking affected parts `solid = false` and reporting the count in `stepPrecisionDroppedTriangleCount` and `geometryDiagnostics`.
+- **Assigned STEP candidate subset**: For imported KiCad boards, supply STEP candidates through `model_assignments` with `units: "step-declared"`. The assignment path allows `32 MiB` and `250,000` triangles per model, with `128 MiB` across assignment assets. Native Desktop boards can resolve STEP files directly by digest. Missing/mixed STEP units and reader warnings fail closed. During GLB export, STEP triangles whose minimum altitude is `<= 2 µm` and collapse/invert under float32 quantization may be omitted, marking affected parts `solid = false` and reporting the count in `stepPrecisionDroppedTriangleCount` and `geometryDiagnostics`.
 - **Uninterpreted legacy/custom constructs**:
   - `ModelReference::legacy_at` (`(at (xyz ...))`) is retained in `EngineeringData` but rejected during VRML assembly (`ModelAssemblyStatus::LegacyAtUnsupported`) rather than guessing its units.
   - Legacy start/end/angle arcs are retained with `source_angle_deg` without fabricating a midpoint and fail `Edge.Cuts` validation if used on the outline.
@@ -735,7 +738,7 @@ are rejected. Blind and
 micro vias do not create through cuts. The operation only changes the substrate
 projection. It does not clip surface artwork or add a plated barrel.
 
-### Parser controls in 0.2.1
+## Parser controls in 0.2.1
 
 For S-expression boards, call `parse_kicad_with_limits(bytes, limits)` with
 `io::ParseLimits { max_nodes: 100_000, ..Default::default() }`, for example.
@@ -748,9 +751,13 @@ zero-based byte offset. Semantic and I/O failures may have no parser error.
 `io::parse_document_with_atom_spans` also returns each atom's original byte range
 and quote flag in source order. Use this when literal syntax matters.
 
+## Model directory access
+
 Keep model roots in trusted directories. The resolver checks the opened file
 before and after reading. On Unix it also compares device and inode. These
 checks do not isolate a directory tree controlled by a concurrent writer.
+
+## Placement CSV
 
 Use `board.placements_csv_for_spreadsheet()` for manual spreadsheet review.
 Keep `board.placements_csv()` for machine-readable inventory.
