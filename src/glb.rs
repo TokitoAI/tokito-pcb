@@ -13,18 +13,18 @@ use super::model_assembly::{
 use super::model_resolver::ModelResolver;
 
 use super::{EngineError, PhysicalBoardDocument};
+use crate::io::board_shell::{
+    MAX_CHORD_ERROR_MM, MAX_FLOAT_POSITION_ERROR_M, Mesh, cross3, distance3, extrude_shell,
+    polygonize_outline, sub3, triangulate,
+};
+#[cfg(test)]
+use crate::io::board_shell::{contour_area_error_bound, curve_chord_area_loss, curve_segments};
 use gltf::binary::{Glb, Header};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 #[cfg(test)]
 use std::f64::consts::{PI, TAU};
-use tokito_pcb_io::board_shell::{
-    MAX_CHORD_ERROR_MM, MAX_FLOAT_POSITION_ERROR_M, Mesh, cross3, distance3, extrude_shell,
-    polygonize_outline, sub3, triangulate,
-};
-#[cfg(test)]
-use tokito_pcb_io::board_shell::{contour_area_error_bound, curve_chord_area_loss, curve_segments};
 
 mod artwork;
 mod encoding;

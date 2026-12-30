@@ -1,6 +1,6 @@
 use super::contacts::{circle_circle, line_circle, line_line};
 use super::*;
-use crate::board_shell::extrusion_tests::assert_closed;
+use crate::io::board_shell::extrusion_tests::assert_closed;
 fn source(index: usize) -> SourceLocator {
     SourceLocator {
         kind: "test".into(),
@@ -107,7 +107,7 @@ fn close_hole_inside_curved_boundary() {
         (1., 0.007),
         (1., 0.009),
     ] {
-        let n = crate::board_shell::curve_segments(10., TAU, JOIN_TOLERANCE_MM).unwrap();
+        let n = crate::io::board_shell::curve_segments(10., TAU, JOIN_TOLERANCE_MM).unwrap();
         assert_closed(&report(vec![
             OutlineShape::Circle {
                 center: p(0., 0.),
@@ -144,9 +144,11 @@ fn narrow_curved_slit_has_no_crossed_chords() {
         line(20.001, 30., 0.),
     ]);
     assert_closed(&r);
-    let tri =
-        crate::board_shell::triangulate(&crate::board_shell::polygonize_outline(&r).unwrap(), &r)
-            .unwrap();
+    let tri = crate::io::board_shell::triangulate(
+        &crate::io::board_shell::polygonize_outline(&r).unwrap(),
+        &r,
+    )
+    .unwrap();
     for t in [0.1, 0.3, 0.8, 1.3] {
         let q = polar(20., t);
         assert!(
@@ -177,7 +179,7 @@ fn packed_notch_cannot_overlap() {
         (0., 900.),
     ]));
     assert!(r.is_valid(), "{:?}", r.diagnostics);
-    let err = crate::board_shell::board_shell(&r, 1.6).unwrap_err();
+    let err = crate::io::board_shell::board_shell(&r, 1.6).unwrap_err();
     assert!(err.to_string().contains("f32"), "{err}");
 }
 

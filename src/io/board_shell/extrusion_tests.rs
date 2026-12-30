@@ -1,6 +1,6 @@
 use super::sweep::checked_half_edge_count;
 use super::*;
-use crate::topology::{OutlinePrimitive, SourceLocator, validate_primitives};
+use crate::io::topology::{OutlinePrimitive, SourceLocator, validate_primitives};
 
 #[test]
 fn collapsed_extra_cap_faces_are_never_silently_omitted() {
@@ -1431,12 +1431,12 @@ fn benchmark_before_and_after_1k_5k_20k_holes() {
 #[test]
 #[ignore]
 fn benchmark_old_algorithm_without_limits() {
-    use crate::topology::{JOIN_TOLERANCE_MM, OutlineReport};
+    use crate::io::topology::{JOIN_TOLERANCE_MM, OutlineReport};
     use std::time::Instant;
     for &n in &[1_000usize, 5_000] {
         let prims = grid_board_primitives(n);
         let t0 = Instant::now();
-        let report = crate::topology::tests_ref_validate_quadratic(OutlineReport {
+        let report = crate::io::topology::tests_ref_validate_quadratic(OutlineReport {
             primitives: prims,
             contours: Vec::new(),
             bounds: None,

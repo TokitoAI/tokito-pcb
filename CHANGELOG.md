@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- Extract sweep triangulation, orientation predicates, contour contacts, glTF encoding and material projection into internal modules. The two public crates and their entry points stay the same.
+- Publish a single `tokito-pcb` crate. Replace `tokito-pcb-io` with `tokito-pcb` and import low-level APIs from `tokito_pcb::io`.
+- With default features disabled, enable `engine` to keep using the high-level library. The default `cli` feature includes `engine`.
+
+- Extract sweep triangulation, orientation predicates, contour contacts, glTF encoding and material projection into internal modules.
 - Check versioned boards against placement, drill and STL references. Add an optional placement comparison for three larger boards.
 - Exercise four parsers with libFuzzer and add a repeatable Linux benchmark for parsing and assembled GLB export.
 

@@ -122,9 +122,9 @@ impl OutlineReport {
     pub fn compare_chaining(
         &self,
         tolerance_mm: f64,
-    ) -> Result<serde_json::Value, crate::EngineError> {
+    ) -> Result<serde_json::Value, crate::io::EngineError> {
         if ![0.001, 0.01, 0.1].contains(&tolerance_mm) {
-            return Err(crate::EngineError::new(
+            return Err(crate::io::EngineError::new(
                 "comparison tolerance must be 0.001, 0.01 or 0.1 mm",
             ));
         }

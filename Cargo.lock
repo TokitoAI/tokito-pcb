@@ -1409,26 +1409,15 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokito-pcb"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "earcut",
  "gix",
  "gltf",
  "libc",
- "ruzstd",
- "serde",
- "serde_json",
- "sha2",
- "tokito-pcb-io",
-]
-
-[[package]]
-name = "tokito-pcb-io"
-version = "0.1.2"
-dependencies = [
- "earcut",
  "oxideav-ifc",
  "oxideav-step",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha2",

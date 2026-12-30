@@ -488,13 +488,13 @@ mod tests {
     #[test]
     fn syntax_errors_survive_engine_conversion() {
         use std::error::Error;
-        let err: crate::EngineError = parse_document(b"\xef\xbb\xbf; comment\n)")
+        let err: crate::io::EngineError = parse_document(b"\xef\xbb\xbf; comment\n)")
             .unwrap_err()
             .into();
         assert_eq!(err.to_string(), "unexpected closing parenthesis");
         let cause = err.source().unwrap().downcast_ref::<ParseError>().unwrap();
         assert_eq!((cause.code(), cause.byte_offset()), (UnexpectedClose, 13));
-        assert!(crate::EngineError::new("other").source().is_none());
+        assert!(crate::io::EngineError::new("other").source().is_none());
     }
 
     #[test]

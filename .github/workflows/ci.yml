@@ -10,20 +10,34 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --all --check
+      - run: rustfmt --edition 2024 --check src/engine.rs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test -p tokito-pcb --no-default-features --locked
-      - run: cargo run --locked --no-default-features --example assemble
+      - run: cargo test -p tokito-pcb --no-default-features --locked --features engine
+      - run: cargo run --locked --no-default-features --features engine --example assemble
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: Parse a board with only the I/O module
+        run: |
+          cargo new --bin --vcs none "$RUNNER_TEMP/io-smoke"
+          cd "$RUNNER_TEMP/io-smoke"
+          cargo add --path "$GITHUB_WORKSPACE" --no-default-features
+          cat > src/main.rs <<'RS'
+          fn main() {
+              let board = tokito_pcb::io::parse_document(b"(kicad_pcb (version 20240108))").unwrap();
+              assert_eq!(board.head(), Some("kicad_pcb"));
+          }
+          RS
+          cargo run
       - name: Build a downstream application without the workspace lockfile
         run: |
           cargo new --bin --vcs none "$RUNNER_TEMP/consumer"
           cp examples/assemble.rs "$RUNNER_TEMP/consumer/src/main.rs"
           cp -r examples "$RUNNER_TEMP/consumer/"
           cd "$RUNNER_TEMP/consumer"
-          cargo add --path "$GITHUB_WORKSPACE" --no-default-features
+          cargo add --path "$GITHUB_WORKSPACE" --no-default-features --features engine
           cargo run
           cmp blink.glb "$GITHUB_WORKSPACE/blink.glb"
 
@@ -42,7 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.95.0 --profile minimal
-      - run: cargo +1.95.0 test --locked --no-default-features -p tokito-pcb --test engine --test compatibility
+      - run: cargo +1.95.0 test --locked --no-default-features --features engine -p tokito-pcb --test engine --test compatibility
       - if: runner.os == 'Linux'
         run: cargo +1.95.0 check --workspace --all-targets --locked
 

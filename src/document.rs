@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 const MAX_DIAGNOSTICS: usize = 500;
 
-pub use tokito_pcb_io::topology::{Point2, SourceLocator};
+pub use crate::io::topology::{Point2, SourceLocator};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3 {

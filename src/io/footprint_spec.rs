@@ -141,9 +141,9 @@ struct MeasuredFootprintSpec {
     tags: Vec<String>,
     reference: TextProperty,
     value: TextProperty,
-    terminals: Option<crate::footprint_land::OpposedTerminals>,
-    ipc: Option<crate::footprint_land::IpcOpposedLand>,
-    gullwing: Option<crate::footprint_land::IpcGullwingOpposedLand>,
+    terminals: Option<crate::io::footprint_land::OpposedTerminals>,
+    ipc: Option<crate::io::footprint_land::IpcOpposedLand>,
+    gullwing: Option<crate::io::footprint_land::IpcGullwingOpposedLand>,
     leads_per_row: Option<u16>,
     pitch_nm: Option<i64>,
     source_evidence: Vec<SourceEvidence>,
@@ -166,7 +166,7 @@ impl MeasuredFootprintSpec {
         let (geometry, offsets) = match (self.schema.as_str(), self.terminals, self.ipc, self.gullwing, self.leads_per_row, self.pitch_nm) {
             (Self::SCHEMA, Some(terminals), None, None, None, None) => (terminals.solve()?, vec![0]),
             (Self::ROW_SCHEMA, Some(terminals), None, None, Some(leads_per_row), Some(pitch_nm)) => {
-                crate::footprint_land::OpposedLeadRows {
+                crate::io::footprint_land::OpposedLeadRows {
                     terminals,
                     leads_per_row,
                     pitch_nm,
@@ -232,9 +232,9 @@ struct PerimeterFootprintSpec {
     reference: TextProperty,
     value: TextProperty,
     #[serde(default)]
-    rows: Vec<crate::footprint_land::PerimeterRow>,
-    exposed_land: Option<crate::footprint_land::RectangularLand>,
-    process: Option<crate::footprint_land::PerimeterAllowances>,
+    rows: Vec<crate::io::footprint_land::PerimeterRow>,
+    exposed_land: Option<crate::io::footprint_land::RectangularLand>,
+    process: Option<crate::io::footprint_land::PerimeterAllowances>,
     ipc_axes: Option<IpcPerimeterAxes>,
     max_body_size_nm: [i64; 2],
     courtyard_margin_nm: i64,
@@ -244,8 +244,8 @@ struct PerimeterFootprintSpec {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct IpcPerimeterAxes {
-    x: crate::footprint_land::IpcPerimeterAxis,
-    y: crate::footprint_land::IpcPerimeterAxis,
+    x: crate::io::footprint_land::IpcPerimeterAxis,
+    y: crate::io::footprint_land::IpcPerimeterAxis,
     min_copper_gap_nm: i64,
 }
 
@@ -276,12 +276,15 @@ impl PerimeterFootprintSpec {
             (false, Some(process), None) => {
                 let fabrication = process.fabrication_edge_error_nm;
                 let placement = process.placement_axis_error_nm;
-                let lands =
-                    crate::footprint_land::solve_perimeter(&self.rows, self.exposed_land, process)?;
+                let lands = crate::io::footprint_land::solve_perimeter(
+                    &self.rows,
+                    self.exposed_land,
+                    process,
+                )?;
                 (lands, fabrication, placement)
             }
             (true, None, Some(axes)) if self.rows.is_empty() => {
-                let lands = crate::footprint_land::solve_ipc_perimeter(
+                let lands = crate::io::footprint_land::solve_ipc_perimeter(
                     &axes.x,
                     &axes.y,
                     self.exposed_land,
@@ -500,8 +503,8 @@ pub fn generate(input: &[u8]) -> Result<FootprintGeneration, String> {
         ));
     }
     let text = std::str::from_utf8(input).map_err(|_| "specification must be UTF-8".to_owned())?;
-    let mut value =
-        crate::strict_json::parse(text).map_err(|error| format!("invalid strict JSON: {error}"))?;
+    let mut value = crate::io::strict_json::parse(text)
+        .map_err(|error| format!("invalid strict JSON: {error}"))?;
     let measured_status = match value.get("schema").and_then(serde_json::Value::as_str) {
         Some(MeasuredFootprintSpec::SCHEMA) => Some("measured-opposed-terminals-candidate"),
         Some(MeasuredFootprintSpec::ROW_SCHEMA) => Some("measured-opposed-lead-rows-candidate"),
@@ -548,8 +551,8 @@ pub fn generate(input: &[u8]) -> Result<FootprintGeneration, String> {
         component_body_generated: false,
         component_model_qualified: false,
         board_placement_verified: false,
-        input_sha256: crate::sha256_hex(input),
-        output_sha256: crate::sha256_hex(serialized.as_bytes()),
+        input_sha256: crate::io::sha256_hex(input),
+        output_sha256: crate::io::sha256_hex(serialized.as_bytes()),
         limitations: vec![
             "source evidence labels and digest strings are preserved, but external files are not fetched or independently verified",
             "explicit SMD, plated through-hole, and centered round non-plated-hole pads are supported; measured inputs support symmetric opposed rectangular SMD terminals only",
@@ -1397,7 +1400,7 @@ mod tests {
             );
             assert_eq!(generated.report.pad_count, 8);
             assert!(!generated.report.manufacturer_land_pattern_qualified);
-            let parsed = crate::footprint_inspect::inspect_bytes(
+            let parsed = crate::io::footprint_inspect::inspect_bytes(
                 "GullwingQA.kicad_mod",
                 generated.text.as_bytes(),
             )
@@ -1543,9 +1546,9 @@ mod tests {
             generated.report.status,
             "measured-opposed-terminals-candidate"
         );
-        assert_eq!(generated.report.input_sha256, crate::sha256_hex(&bytes));
+        assert_eq!(generated.report.input_sha256, crate::io::sha256_hex(&bytes));
         assert!(!generated.report.manufacturer_land_pattern_qualified);
-        let inspected = crate::footprint_inspect::inspect_bytes(
+        let inspected = crate::io::footprint_inspect::inspect_bytes(
             "MeasuredQA.kicad_mod",
             generated.text.as_bytes(),
         )
@@ -1726,7 +1729,7 @@ mod tests {
         assert!(first.text.contains("(property \"Reference\" \"REF**\""));
         assert_eq!(
             first.report.output_sha256,
-            crate::sha256_hex(first.text.as_bytes())
+            crate::io::sha256_hex(first.text.as_bytes())
         );
     }
 
@@ -1752,7 +1755,7 @@ mod tests {
         ));
         assert_eq!(
             first.report.output_sha256,
-            crate::sha256_hex(first.text.as_bytes())
+            crate::io::sha256_hex(first.text.as_bytes())
         );
     }
 

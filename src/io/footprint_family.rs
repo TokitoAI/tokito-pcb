@@ -175,7 +175,7 @@ mod tests {
         if path.is_file() {
             let bytes = std::fs::read(path).expect("read optional installed KiCad reference");
             assert_eq!(
-                crate::sha256_hex(&bytes),
+                crate::io::sha256_hex(&bytes),
                 "03fc7902b2661df01b4d828fdb6eab9eddf974e7130ed2b98892607387a50c4b",
                 "the optional installed KiCad geometry reference changed"
             );

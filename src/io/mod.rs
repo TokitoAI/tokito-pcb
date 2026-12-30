@@ -1,4 +1,4 @@
-#![doc = include_str!("../README.md")]
+#![doc = include_str!("../../docs/io.md")]
 #![forbid(unsafe_code)]
 pub mod board_shell;
 pub mod component_pose;

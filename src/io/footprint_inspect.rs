@@ -167,7 +167,7 @@ pub fn inspect_bytes(source_file: &str, bytes: &[u8]) -> Result<FootprintInspect
             "footprint file exceeds the size limit ({MAX_FOOTPRINT_BYTES} bytes)"
         ));
     }
-    let root = crate::parse_document(bytes).map_err(|error| error.to_string())?;
+    let root = crate::io::parse_document(bytes).map_err(|error| error.to_string())?;
     // KiCad 5 used `module` for standalone .kicad_mod files. The
     // root spelling alone doesn't change the direct pad record contract.
     if !matches!(root.head(), Some("footprint" | "module")) {
@@ -214,7 +214,7 @@ pub fn inspect_bytes(source_file: &str, bytes: &[u8]) -> Result<FootprintInspect
         },
         source_file: source_file.to_owned(),
         source_bytes: bytes.len(),
-        source_sha256: crate::sha256_hex(bytes),
+        source_sha256: crate::io::sha256_hex(bytes),
         footprint_name,
         pad_count: pads.len(),
         pads,
@@ -238,7 +238,7 @@ pub fn inspect_bytes(source_file: &str, bytes: &[u8]) -> Result<FootprintInspect
 
 fn inspect_model_reference(
     ordinal: usize,
-    node: &crate::SourceNode,
+    node: &crate::io::SourceNode,
 ) -> FootprintModelReferenceInspection {
     let mut diagnostics = Vec::new();
     let path = node
@@ -279,8 +279,8 @@ fn inspect_model_reference(
         parse_model_transform(node, "rotate", "invalid_model_rotation", &mut diagnostics);
     let has_uninterpreted_content = node.items().is_some_and(|items| {
         items.iter().skip(2).any(|item| match item {
-            crate::SourceNode::Atom(_) => true,
-            crate::SourceNode::List(_) => {
+            crate::io::SourceNode::Atom(_) => true,
+            crate::io::SourceNode::List(_) => {
                 !matches!(item.head(), Some("at" | "offset" | "scale" | "rotate"))
             }
         })
@@ -307,25 +307,25 @@ fn inspect_model_reference(
     }
 }
 
-fn has_uninterpreted_transform_content(model: &crate::SourceNode, field: &str) -> bool {
+fn has_uninterpreted_transform_content(model: &crate::io::SourceNode, field: &str) -> bool {
     model.children(field).any(|record| {
         let Some(items) = record.items() else {
             return true;
         };
         let mut xyz_seen = false;
         items.iter().skip(1).any(|item| match item {
-            crate::SourceNode::Atom(_) => true,
-            crate::SourceNode::List(_) if item.head() == Some("xyz") && !xyz_seen => {
+            crate::io::SourceNode::Atom(_) => true,
+            crate::io::SourceNode::List(_) if item.head() == Some("xyz") && !xyz_seen => {
                 xyz_seen = true;
                 false
             }
-            crate::SourceNode::List(_) => true,
+            crate::io::SourceNode::List(_) => true,
         })
     })
 }
 
 fn parse_model_transform(
-    model: &crate::SourceNode,
+    model: &crate::io::SourceNode,
     field: &'static str,
     invalid_code: &'static str,
     diagnostics: &mut Vec<&'static str>,
@@ -364,7 +364,7 @@ fn parse_model_transform(
     }
 }
 
-fn inspect_pad(ordinal: usize, node: &crate::SourceNode) -> FootprintPadInspection {
+fn inspect_pad(ordinal: usize, node: &crate::io::SourceNode) -> FootprintPadInspection {
     let mut diagnostics = Vec::new();
     let number = bounded_atom(node.value_at(1), true);
     let pad_type = bounded_atom(node.value_at(2), false);
@@ -512,7 +512,7 @@ fn inspect_pad(ordinal: usize, node: &crate::SourceNode) -> FootprintPadInspecti
 }
 
 fn parse_roundrect_ratio(
-    node: &crate::SourceNode,
+    node: &crate::io::SourceNode,
     diagnostics: &mut Vec<&'static str>,
 ) -> Option<f64> {
     let Some(values) = scalar_children(node) else {
@@ -534,14 +534,14 @@ fn parse_roundrect_ratio(
     Some(ratio)
 }
 
-fn collect_uninterpreted_fields(node: &crate::SourceNode) -> (Vec<String>, usize, bool) {
+fn collect_uninterpreted_fields(node: &crate::io::SourceNode) -> (Vec<String>, usize, bool) {
     let mut names = Vec::new();
     let mut count = 0;
     if let Some(items) = node.items() {
         for item in items.iter().skip(4) {
             let name = match item {
-                crate::SourceNode::Atom(_) => Some("uninterpreted_atom"),
-                crate::SourceNode::List(_) => match item.head() {
+                crate::io::SourceNode::Atom(_) => Some("uninterpreted_atom"),
+                crate::io::SourceNode::List(_) => match item.head() {
                     None => Some("uninterpreted_empty_clause"),
                     Some(name)
                         if !matches!(
@@ -570,7 +570,7 @@ fn collect_uninterpreted_fields(node: &crate::SourceNode) -> (Vec<String>, usize
 }
 
 fn parse_drill(
-    node: &crate::SourceNode,
+    node: &crate::io::SourceNode,
     diagnostics: &mut Vec<&'static str>,
 ) -> Option<PadDrillInspection> {
     let Some(items) = node.items() else {
@@ -578,7 +578,7 @@ fn parse_drill(
         return None;
     };
     let fields = &items[1..];
-    let is_oval = fields.first().and_then(crate::SourceNode::atom) == Some("oval");
+    let is_oval = fields.first().and_then(crate::io::SourceNode::atom) == Some("oval");
     let shape = if is_oval { "oval" } else { "round" };
     let mut dimensions = Vec::new();
     let mut offsets = Vec::new();
@@ -670,7 +670,7 @@ fn parse_drill(
 }
 
 fn parse_position(
-    node: &crate::SourceNode,
+    node: &crate::io::SourceNode,
     diagnostics: &mut Vec<&'static str>,
 ) -> Option<PadPosition> {
     let Some(values) = scalar_children(node) else {
@@ -701,7 +701,10 @@ fn parse_position(
     Some(PadPosition { x, y, rotation_deg })
 }
 
-fn parse_size(node: &crate::SourceNode, diagnostics: &mut Vec<&'static str>) -> Option<[f64; 2]> {
+fn parse_size(
+    node: &crate::io::SourceNode,
+    diagnostics: &mut Vec<&'static str>,
+) -> Option<[f64; 2]> {
     let Some(values) = scalar_children(node) else {
         diagnostics.push("invalid_pad_size_structure");
         return None;
@@ -722,7 +725,7 @@ fn parse_size(node: &crate::SourceNode, diagnostics: &mut Vec<&'static str>) -> 
 }
 
 fn parse_layers(
-    node: &crate::SourceNode,
+    node: &crate::io::SourceNode,
     diagnostics: &mut Vec<&'static str>,
 ) -> Option<Vec<String>> {
     let Some(items) = node.items() else {
@@ -748,11 +751,11 @@ fn parse_layers(
     Some(layers)
 }
 
-fn scalar_children(node: &crate::SourceNode) -> Option<Vec<&str>> {
+fn scalar_children(node: &crate::io::SourceNode) -> Option<Vec<&str>> {
     node.items()?
         .iter()
         .skip(1)
-        .map(crate::SourceNode::atom)
+        .map(crate::io::SourceNode::atom)
         .collect()
 }
 

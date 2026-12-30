@@ -26,7 +26,7 @@ flags=(-Cpanic=abort -Coverflow-checks=yes -Cpasses=sancov-module
     -Cllvm-args=-sanitizer-coverage-pc-table
     -Cllvm-args=-sanitizer-coverage-trace-compares)
 export RUSTFLAGS="${flags[*]}"
-cargo build --locked --release --lib --no-default-features -p tokito-pcb \
+cargo build --locked --release --lib --no-default-features --features engine -p tokito-pcb \
     --target "$host" --target-dir target/fuzz/build
 lib=target/fuzz/build/$host/release
 FUZZ_TARGET="$target" rustc --edition=2024 --crate-type staticlib -O -Cpanic=abort \

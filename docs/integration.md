@@ -5,7 +5,7 @@ application. Use its engineering records for the parts list, its drawing
 primitives for the canvas, and its GLB export for the 3D renderer. A selection
 in any view can point back to the same source component.
 
-[Open a Desktop project](#native-desktop-projects) · [Convert coordinates](#units-and-coordinate-transforms) · [Resolve models](#sourcing-components-and-3d-models) · [Check export coverage](#glb-export-and-model-coverage) · [Set parser limits](#parser-controls-in-021)
+[Open a Desktop project](#native-desktop-projects) · [Convert coordinates](#units-and-coordinate-transforms) · [Resolve models](#sourcing-components-and-3d-models) · [Check export coverage](#glb-export-and-model-coverage) · [Set parser limits](#parser-controls)
 
 ## Crate dependency and entry points
 
@@ -13,8 +13,14 @@ Use Rust 1.95 or newer. Add the library to your project’s `Cargo.toml`.
 
 ```toml
 [dependencies]
-tokito-pcb = { version = "0.2.1", default-features = false }
+tokito-pcb = { version = "0.3.0", default-features = false, features = ["engine"] }
 ```
+
+The `engine` feature provides the APIs in this guide. The default `cli`
+feature also enables `engine`. For [low-level I/O](io.md) alone, keep
+`default-features = false` and omit `features`. When migrating from
+`tokito-pcb-io`, replace that dependency with `tokito-pcb` and change
+`tokito_pcb_io::` imports to `tokito_pcb::io::`.
 
 Choose the entry point that matches your input.
 
@@ -738,7 +744,7 @@ are rejected. Blind and
 micro vias do not create through cuts. The operation only changes the substrate
 projection. It does not clip surface artwork or add a plated barrel.
 
-## Parser controls in 0.2.1
+## Parser controls
 
 For S-expression boards, call `parse_kicad_with_limits(bytes, limits)` with
 `io::ParseLimits { max_nodes: 100_000, ..Default::default() }`, for example.
