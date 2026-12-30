@@ -30,7 +30,7 @@ cargo build --locked --release --lib --no-default-features -p tokito-pcb \
     --target "$host" --target-dir target/fuzz/build
 lib=target/fuzz/build/$host/release
 FUZZ_TARGET="$target" rustc --edition=2024 --crate-type staticlib -O -Cpanic=abort \
-    -L "dependency=$lib/deps" --extern "tokito_pcb=$lib/libtokito_pcb.rlib" \
+    -L "dependency=target/fuzz/build/release/deps" -L "dependency=$lib/deps" --extern "tokito_pcb=$lib/libtokito_pcb.rlib" \
     fuzz/harness.rs -o "$out/harness.a"
 clang++ -fsanitize=fuzzer "$out/harness.a" -ldl -lpthread -lm -o "$out/fuzz"
 exec "$out/fuzz" "$out/corpus" -artifact_prefix="$out/artifacts/" \
