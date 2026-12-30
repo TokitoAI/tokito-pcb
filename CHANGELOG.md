@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Extract sweep triangulation, orientation predicates, contour contacts, glTF encoding and material projection into internal modules. The two public crates and their entry points stay the same.
+- Check versioned boards against placement, drill and STL references. Add an optional placement comparison for three larger boards.
+- Exercise four parsers with libFuzzer and add a repeatable Linux benchmark for parsing and assembled GLB export.
+
 ## 2026-12-29 — [tokito-pcb 0.2.1](https://crates.io/crates/tokito-pcb/0.2.1) and [tokito-pcb-io 0.1.2](https://crates.io/crates/tokito-pcb-io/0.1.2)
 
 - Both manifests now declare Rust 1.95, required by the locked IFC dependency. Parsing stops at the first structural error, so malformed trailing tokens report trailing content without scanning the rest of the file.

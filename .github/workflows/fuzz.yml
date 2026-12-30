@@ -1,0 +1,49 @@
+name: Parser fuzzing
+on:
+  pull_request:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parser: ${{ fromJSON(github.event_name == 'pull_request' && '["smoke"]' || '["board","json","step","vrml"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install libFuzzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Restore corpus
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: target/fuzz/${{ matrix.parser }}/corpus
+          key: fuzz-${{ matrix.parser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-${{ matrix.parser }}-
+      - name: Smoke test every entry point
+        if: github.event_name == 'pull_request'
+        run: |
+          for parser in board json step vrml; do
+            bash fuzz/run.sh "$parser" -runs=1000
+          done
+      - if: github.event_name != 'pull_request'
+        run: bash fuzz/run.sh ${{ matrix.parser }}
+      - name: Save failing inputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.parser }}-${{ github.run_attempt }}
+          path: target/fuzz/*/artifacts/
+          if-no-files-found: ignore

@@ -1,1 +1,2 @@
 tests/fixtures/blink-pos-mm.csv text eol=lf
+tests/fixtures/compatibility/* text eol=lf

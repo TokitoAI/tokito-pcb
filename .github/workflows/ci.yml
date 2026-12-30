@@ -42,7 +42,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.95.0 --profile minimal
-      - run: cargo +1.95.0 test --locked --no-default-features -p tokito-pcb --test engine
+      - run: cargo +1.95.0 test --locked --no-default-features -p tokito-pcb --test engine --test compatibility
       - if: runner.os == 'Linux'
         run: cargo +1.95.0 check --workspace --all-targets --locked
 

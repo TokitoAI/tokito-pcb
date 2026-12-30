@@ -1,0 +1,75 @@
+{
+  "schema_version": 12,
+  "id": "board",
+  "revision": 1,
+  "units": "nanometres",
+  "copper_stack": [
+    {
+      "id": "front",
+      "name": "F.Cu",
+      "copper_thickness_nm": 35000,
+      "dielectric_after_nm": 1530000
+    },
+    {
+      "id": "back",
+      "name": "B.Cu",
+      "copper_thickness_nm": 35000,
+      "dielectric_after_nm": null
+    }
+  ],
+  "outline": {
+    "edge0": {
+      "kind": "line",
+      "start": {
+        "x_nm": 0,
+        "y_nm": 0
+      },
+      "end": {
+        "x_nm": 4000000,
+        "y_nm": 0
+      }
+    },
+    "edge1": {
+      "kind": "line",
+      "start": {
+        "x_nm": 4000000,
+        "y_nm": 0
+      },
+      "end": {
+        "x_nm": 4000000,
+        "y_nm": 3000000
+      }
+    },
+    "edge2": {
+      "kind": "line",
+      "start": {
+        "x_nm": 4000000,
+        "y_nm": 3000000
+      },
+      "end": {
+        "x_nm": 0,
+        "y_nm": 3000000
+      }
+    },
+    "edge3": {
+      "kind": "line",
+      "start": {
+        "x_nm": 0,
+        "y_nm": 3000000
+      },
+      "end": {
+        "x_nm": 0,
+        "y_nm": 0
+      }
+    }
+  },
+  "metadata": {},
+  "technical_layers": {},
+  "components": {},
+  "nets": {},
+  "traces": {},
+  "vias": {},
+  "holes": {},
+  "zones": {},
+  "rules": {}
+}
